@@ -19,8 +19,8 @@ import { commandListMd, declarationFieldsMd, packageIndexMd, readingStatesMd, re
 import { installArtifacts } from "./install.mjs";
 import { DOCS, GENERATED_HASHES, hashOf, PLANTED_DEMO_FILE, PLANTED_DEMOS, PUBLISHED, ROOT, storybookRoot } from "./paths.mjs";
 import { AMBIGUOUS_SYMBOLS } from "../ambiguous-symbols.mjs";
-import { blindToExports, entryPointsOf, exportFaults, ownExports, unpagedExports } from "../page-coverage.mjs";
-import { NOT_FOR_AUTHORS, UNPAGED_EXPORTS } from "../page-coverage-debt.mjs";
+import { blindToExports, blindToWidgets, entryPointsOf, exportFaults, ownExports, unpagedExports, widgetFaults } from "../page-coverage.mjs";
+import { NOT_FOR_AUTHORS, UNPAGED_EXPORTS, UNPAGED_WIDGETS } from "../page-coverage-debt.mjs";
 import { linkDebtFaults } from "../debt-ratchet.mjs";
 import { UNRESOLVED_LINK_DEBT } from "../symbol-link-debt.mjs";
 import { anchorOf, assertModulesStateNoRecordFacts, loadWidgetRecords, recordOf, widgetHeaderMd } from "./widgets.mjs";
@@ -765,6 +765,17 @@ async function exportCoverageFaults(projects, index) {
   ].filter(Boolean);
 }
 
+/** Every widget `widgets.json` records that no page shows, as faults, and every debt entry held for nothing. */
+function widgetCoverageFaults(records, widgetPages) {
+  const lost = blindToWidgets();
+  if (lost.length > 0) throw new Error(`BLIND: the planted ${lost.join(", ")} went unseen, so a clean result would mean nothing`);
+  const { unlisted, stale } = widgetFaults([...records.keys()], widgetPages.map((page) => page.widget), UNPAGED_WIDGETS, versionOf());
+  return [
+    unlisted.length > 0 && `${unlisted.join(", ")} in widgets.json has no page. Add a module for each under reference/pages/reference/widgets/.`,
+    stale.length > 0 && `scripts/page-coverage-debt.mjs lists the widgets ${stale.join(", ")}, which now have a page or are recorded no longer. Delete the entry.`,
+  ].filter(Boolean);
+}
+
 /* ------------------------------------------------------------------ *
  * Entry point.
  * ------------------------------------------------------------------ */
@@ -781,7 +792,7 @@ export async function generate({ install = true } = {}) {
   runXmldocmd();
   const widgetPages = PAGES.filter((page) => page.kind === "widget");
   assertModulesStateNoRecordFacts(widgetPages);
-  const records = widgetPages.length > 0 ? await loadWidgetRecords() : new Map();
+  const records = await loadWidgetRecords();
 
   // Every symbol a page renders, registered before any page is written, so pages can link to each other.
   const index = new SymbolIndex();
@@ -896,7 +907,7 @@ export async function generate({ install = true } = {}) {
   writeFileSync(GUIDE_LINK_LIST, `${JSON.stringify([...GUIDE_LINKS].sort(), null, 2)}\n`);
   recordWritten(written);
   // Every fault is collected before any is thrown, so one never hides another.
-  const faults = await exportCoverageFaults(projects, index);
+  const faults = [...(await exportCoverageFaults(projects, index)), ...widgetCoverageFaults(records, widgetPages)];
   const { unresolved, stale } = linkDebtFaults(index.missed, UNRESOLVED_LINK_DEBT);
   if (unresolved.length > 0) {
     faults.push(`a doc comment links to ${unresolved.join(", ")}, which has no reference entry. Give it a @category, or name it without {@link}.`);

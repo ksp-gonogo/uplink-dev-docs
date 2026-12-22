@@ -29,9 +29,10 @@ export function linkDebtFaults(missed, debtList) {
 }
 
 /** Every name the page coverage lists hold, whichever list it is in. */
-const coverageNames = ({ NOT_FOR_AUTHORS = {}, UNPAGED_EXPORTS = [] }) => [
+const coverageNames = ({ NOT_FOR_AUTHORS = {}, UNPAGED_EXPORTS = [], UNPAGED_WIDGETS = [] }) => [
   ...Object.keys(NOT_FOR_AUTHORS).map((specifier) => `${specifier} (whole entry point)`),
   ...UNPAGED_EXPORTS.flatMap(({ specifier, names }) => names.map((name) => `${specifier} ${name}`)),
+  ...UNPAGED_WIDGETS.map(({ widget }) => `the ${widget} widget`),
 ];
 
 /** The names `after`'s page coverage lists hold that `before`'s did not. */

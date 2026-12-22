@@ -50,6 +50,25 @@ export function exportFaults(unpaged, debt, version) {
   };
 }
 
+/** The recorded widgets no widget page shows and the debt list does not allow, and the entries it holds for nothing. */
+export function widgetFaults(recorded, paged, debt, version) {
+  const listed = new Set(debt.map((e) => e.widget));
+  const unpaged = recorded.filter((id) => !paged.includes(id));
+  return {
+    unlisted: unpaged.filter((id) => !listed.has(id)),
+    stale: debt.filter((e) => (!e.since || carries(version, e.since)) && !unpaged.includes(e.widget)).map((e) => e.widget),
+  };
+}
+
+/** The faults planted among three widgets that went unseen. */
+export function blindToWidgets() {
+  const { unlisted, stale } = widgetFaults(["paged", "unpaged", "later"], ["paged"], [{ widget: "paged" }, { widget: "later" }], "1.0.0");
+  const lost = [];
+  if (unlisted.join() !== "unpaged") lost.push("a widget with no page");
+  if (stale.join() !== "paged") lost.push("a debt entry for a widget that has a page");
+  return lost;
+}
+
 const PLANT = "@ksp-gonogo/planted";
 
 /**
