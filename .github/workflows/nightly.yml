@@ -31,7 +31,7 @@ jobs:
     needs: stale
     if: needs.stale.outputs.stale == 'true'
     permissions:
-      actions: read
+      actions: write
       contents: write
       pages: write
       id-token: write

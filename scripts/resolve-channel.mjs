@@ -12,10 +12,15 @@
  * existed falls back to its `v<version>` tag; a candidate has no tag, so one
  * without `gitHead` is refused.
  *
+ * `reference/gonogo-pin.json`, where a branch carries one, names a later gonogo
+ * commit to build one published version from, for a fix the reference needs
+ * before the next packages carry it: `{ "version": "...", "commit": "..." }`.
+ * It applies to that version alone, so the next publish leaves it behind.
+ *
  *   node scripts/resolve-channel.mjs <latest|rc> [--write]
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +47,11 @@ export function commitFor(version, gitHeads, tagCommit) {
   if (heads.size === 1) return [...heads][0];
   if (/^\d+\.\d+\.\d+$/.test(version) && tagCommit) return tagCommit;
   throw new Error(`${version} records no commit (no gitHead, and no release tag to fall back to)`);
+}
+
+/** The gonogo commit to check out for a version: the pin's where it names that version, else the packages' own. */
+export function buildCommit(version, commit, pin) {
+  return pin?.version === version ? pin.commit : commit;
 }
 
 /** `artifacts.json` with the channel's published block and gonogo commit, everything else as it was. */
@@ -90,10 +100,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error("usage: resolve-channel.mjs <latest|rc> [--write]");
     process.exit(2);
   }
+  const reference = resolve(dirname(fileURLToPath(import.meta.url)), "../reference");
+  const pinFile = resolve(reference, "gonogo-pin.json");
+  const pin = existsSync(pinFile) ? JSON.parse(readFileSync(pinFile, "utf8")) : undefined;
   const resolved = await resolveChannel(channel);
+  // `commit` stays the registry's, which the nightly compares; `build` is what is checked out.
+  resolved.build = buildCommit(resolved.version, resolved.commit, pin);
   if (flags.includes("--write")) {
-    const file = resolve(dirname(fileURLToPath(import.meta.url)), "../reference/artifacts.json");
-    const next = withChannel(JSON.parse(readFileSync(file, "utf8")), channel, resolved.version, resolved.commit);
+    const file = resolve(reference, "artifacts.json");
+    const next = withChannel(JSON.parse(readFileSync(file, "utf8")), channel, resolved.version, resolved.build);
     writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
   }
   console.log(JSON.stringify(resolved));

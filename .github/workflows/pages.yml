@@ -1,9 +1,10 @@
 name: Deploy docs
 
 # The site has two channels, each built from what the registries name now: the
-# root from npm's `latest` and /rc/ from its `rc`. A gonogo release or package
+# root from npm's `latest` and this repository's `main`, /rc/ from npm's `rc`
+# and its `rc` branch, which holds the pages for the next release. A gonogo release or package
 # candidate dispatches this workflow once its packages exist, and nightly.yml
-# is the safety net. Every push builds and checks the root; only main deploys.
+# is the safety net. Every push builds and checks a channel; only main deploys.
 # One Pages artifact holds the whole site, so a deploy always carries both
 # channels, taking the last build of one that failed this time.
 on:
@@ -49,6 +50,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.channel == 'rc' && 'rc' || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -62,7 +65,7 @@ jobs:
           node scripts/resolve-channel.mjs "$CHANNEL" --write > resolved.json
           cat resolved.json
           echo "version=$(jq -er .version resolved.json)" >> "$GITHUB_OUTPUT"
-          echo "commit=$(jq -er .commit resolved.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -er .build resolved.json)" >> "$GITHUB_OUTPUT"
         env:
           CHANNEL: ${{ matrix.channel }}
       - uses: actions/checkout@v4
@@ -117,6 +120,18 @@ jobs:
         with:
           name: root-pins
           path: pinned.tgz
+
+  # A push to `rc` deploys nothing itself, so it asks main to.
+  redeploy:
+    needs: build
+    if: github.ref == 'refs/heads/rc'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The root channel is what main shows, so the pins its build moved are
   # committed to main with the docs' own token. A push by that token starts no

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agreeingVersion, commitFor, withChannel } from "./resolve-channel.mjs";
+import { agreeingVersion, buildCommit, commitFor, withChannel } from "./resolve-channel.mjs";
 
 const SHA = "a0f8d780caeaec4a8105290708dc0b4a67ef8b73";
 const OTHER = "9536a667c6464fc4034fd7c5181149496d5e8c68";
@@ -23,6 +23,13 @@ test("a plain release without gitHead uses its tag; a candidate without one is r
   assert.equal(commitFor("1.0.0", ["", "", ""], SHA), SHA);
   assert.throws(() => commitFor("1.1.0-rc.3", ["", "", ""], SHA), /records no commit/);
   assert.throws(() => commitFor("1.0.0", ["", "", ""], undefined), /records no commit/);
+});
+
+test("a pin moves the build of the version it names and no other", () => {
+  const pin = { version: "1.1.0-rc.3", commit: OTHER };
+  assert.equal(buildCommit("1.1.0-rc.3", SHA, pin), OTHER);
+  assert.equal(buildCommit("1.1.0-rc.4", SHA, pin), SHA);
+  assert.equal(buildCommit("1.1.0-rc.3", SHA, undefined), SHA);
 });
 
 test("the channel block is written and the packed-artifact entries are kept", () => {

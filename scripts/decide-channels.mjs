@@ -1,9 +1,9 @@
 /**
  * Decides which channels of the site a workflow run builds.
  *
- * A run on `main` builds both, because one Pages artifact holds the whole site
- * and a deploy of one channel alone would delete the other. A push elsewhere
- * builds only the root, as a check.
+ * A run on `main` builds both, because one Pages artifact holds the whole site.
+ * A push to `rc`, the branch the release-candidate channel is built from, builds
+ * that channel as a check, and a push elsewhere builds only the root.
  *
  * `--stale` is for the nightly workflow: it prints `true` when a channel's
  * deployed `version.json` no longer matches what the registries say, so an
@@ -21,7 +21,8 @@ const LIVE = { latest: `${SITE}/version.json`, rc: `${SITE}/rc/version.json` };
 
 /** The channels a run on `ref` builds. */
 export function decide(ref) {
-  return ref === "refs/heads/main" ? ["latest", "rc"] : ["latest"];
+  if (ref === "refs/heads/main") return ["latest", "rc"];
+  return ref === "refs/heads/rc" ? ["rc"] : ["latest"];
 }
 
 /** Whether a channel's deployed build differs from what the registries name now. */

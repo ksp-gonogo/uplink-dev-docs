@@ -222,6 +222,10 @@ GitHub Pages path (`DOCS_BASE` overrides it: the release-candidate channel is bu
 to `"/"` for a user or custom-domain site. Every internal link is root-relative,
 so the base is the only place the path appears.
 
+The root is built from `main`. `/rc/` is built from the `rc` branch, cut from
+`main` and holding the pages for the next release; merge it into `main` when that
+release is published. A push to `rc` builds it and then asks `main` to deploy.
+
 Each channel builds and deploys on its own. A channel that fails to build stays as
 the last run on `main` built it (`scripts/compose-site.mjs`), and the run that
 failed it, the nightly included, is red.

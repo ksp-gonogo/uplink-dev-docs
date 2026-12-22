@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decide, isStale } from "./decide-channels.mjs";
 
-test("main builds both channels, any other branch only the root", () => {
+test("main builds both channels, rc its own, any other branch only the root", () => {
   assert.deepEqual(decide("refs/heads/main"), ["latest", "rc"]);
+  assert.deepEqual(decide("refs/heads/rc"), ["rc"]);
   assert.deepEqual(decide("refs/heads/topic"), ["latest"]);
 });
 
