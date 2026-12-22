@@ -10,7 +10,7 @@ Two threads matter throughout. The **main thread** is the game's own, the only o
 
 <<< ../../example/mod/ExampleUplink.cs#declaration{cs}
 
-When the game loads, The Gonogo mod scans every assembly that references `Sitrep.Contract`, as the scaffold's project does, for a class carrying `SitrepUplinkAttribute`, and constructs it, so the class needs a public constructor with no parameters. The attribute's argument is the Uplink's id, the same id as in `uplink.json`.
+When the game loads, the Gonogo mod scans every assembly that references `Sitrep.Contract`, as the scaffold's project does, for a class carrying `SitrepUplinkAttribute`, and constructs it, so the class needs a public constructor with no parameters. The attribute's argument is the Uplink's id, the same id as in `uplink.json`.
 
 The class implements `ISitrepUplink`, which is three members: `Manifest`, `Register` and `Health`.
 
@@ -23,7 +23,7 @@ The class implements `ISitrepUplink`, which is three members: `Manifest`, `Regis
 - **`Id`** must equal the attribute's id
 - **`Version`, `Name`, `Author` and `Repo`** come from `Provenance`, a class `bake` writes into `mod/Provenance.g.cs` from `uplink.json` and `client/package.json`, so the plugin and the client always carry one version. `new` has run `bake` for you, but these files are never committed, so a fresh clone of your repository runs `npx uplink-tools bake` from `client/` before the plugin compiles
 - **`ExpectedClientHash` and `ClientSource`**, also written by `bake`, say where the client bundle is and which bundle this plugin vouches for. The app loads a client only for a plugin that vouches for its hash ([Releasing and installing](/guide/release#how-the-app-loads-a-client))
-- **`Channels`** lists the Topics the plugin publishes ([Publishing a Topic](/guide/topics)): `Delivery`, `Emission` and `keyframeIntervalUt` in the heartbeat's declaration are covered there. `keyframeIntervalUt` is in UT, universal time, the game's clock in seconds ([Concepts](/guide/concepts#topics-and-samples)). `Kind` says how the value relates to time: `SampleKind.Continuous` says it moves between samples, which lets the client carry it forward with a forward model of its own, called a reckoner ([Writing a reckoner](/guide/reckoners)), and `Discrete` says it stands until the next sample replaces it. The finished example says `Continuous`; `new` writes `Discrete`
+- **`Channels`** lists the Topics the plugin publishes ([Publishing a Topic](/guide/topics)): `Delivery`, `Emission` and `keyframeIntervalUt` in the heartbeat's declaration are covered there. `keyframeIntervalUt` is in UT, universal time, the game's clock in seconds ([Concepts](/guide/concepts#topics-and-samples)). `Kind` says how the value relates to time: `SampleKind.Continuous` says it moves between samples, such as an altitude, `Discrete` says it stands until the next sample replaces it, such as the heartbeat's count, and `Event` says each sample is something that happened
 - **`Commands`** lists the commands it accepts ([Accepting a command](/guide/commands))
 
 ## Register

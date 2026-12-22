@@ -1,7 +1,7 @@
 {
   "id": "example",
   "name": "Example",
-  "description": "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a forward model that carries the count between samples.",
+  "description": "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a model that adds the electric charge a part draws to the prediction of a flight.",
   "widgets": [
     "example-heartbeat"
   ],

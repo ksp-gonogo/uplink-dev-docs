@@ -4,7 +4,7 @@
     "id": "example",
     "name": "Example",
     "version": "0.0.0-development",
-    "description": "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a forward model that carries the count between samples.",
+    "description": "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a model that adds the electric charge a part draws to the prediction of a flight.",
     "wraps": null
   },
   "topics": [
@@ -47,7 +47,7 @@
     {
       "id": "example-heartbeat",
       "name": "Heartbeat",
-      "description": "How many samples the Example Uplink has published, and the game time of the latest one, carried forward between samples. Reset starts the count again.",
+      "description": "How many samples the Example Uplink has published, and the game time of the latest one. Reset starts the count again.",
       "tags": [
         "example"
       ],
@@ -84,9 +84,7 @@
   "contributions": [],
   "models": {
     "processors": [],
-    "forwardModels": [
-      "example.heartbeat"
-    ],
+    "forwardModels": [],
     "publishedTopics": [],
     "inputRuleExemptions": []
   },

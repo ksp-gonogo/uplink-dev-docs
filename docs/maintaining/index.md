@@ -11,8 +11,8 @@ The site is [ksp-gonogo.github.io](https://ksp-gonogo.github.io/), served by Git
 | Path | What | Written by |
 | --- | --- | --- |
 | `/` | the landing page, `docs/homepage/index.html` | `deploy.yml`, release channel |
-| `/app/` (stations: `/app/station`) | the latest release of the app | `deploy.yml`, release channel |
-| `/rc/` (stations: `/rc/station`) | the release-candidate app | `deploy.yml`, rc channel |
+| `/app/` (stations: `/app/join`) | the latest release of the app | `deploy.yml`, release channel |
+| `/rc/` (stations: `/rc/join`) | the release-candidate app | `deploy.yml`, rc channel |
 | `/gonogo/...` | redirects from the old project-page URLs, keeping the query string and hash | `deploy.yml`, release channel |
 | `README.md` (in the repository, not on the site) | one link to this repository, written once and then kept | `deploy.yml`, release channel |
 
@@ -59,7 +59,7 @@ Everything user-facing moves only when a release is cut. A separate release-cand
 
 | Surface | Release channel | RC channel (`rc.yml`) |
 | --- | --- | --- |
-| Pages site | `ksp-gonogo.github.io/app/`, with the landing page at the root | `ksp-gonogo.github.io/rc/` (stations: `/rc/station`) |
+| Pages site | `ksp-gonogo.github.io/app/`, with the landing page at the root | `ksp-gonogo.github.io/rc/` (stations: `/rc/join`) |
 | Bundle image | `ghcr.io/ksp-gonogo/gonogo:<version>` + `:latest` | `ghcr.io/ksp-gonogo/gonogo:rc` |
 | Relay image | `ghcr.io/ksp-gonogo/gonogo-relay:<version>` + `:latest` | `ghcr.io/ksp-gonogo/gonogo-relay:rc` |
 | Mod GameData zips | attached to the GitHub Release, and pushed to SpaceDock | built and kept as a CI artifact only (`rc-<shortsha>`) |
@@ -214,7 +214,7 @@ pnpm --filter @ksp-gonogo/core exec vitest run \
 | `packages/core/src/comment-stacks.allowlist.ts` | `node scripts/comment-stack-debt.mjs --update` |
 | `packages/core/src/unknown-cast.debt.ts` | `node scripts/unknown-cast-debt.mjs --update` |
 | `PROSE_DEBT` in `scripts/asyncapi/prose-hygiene.mjs` | `node scripts/asyncapi-doc.mjs --update-prose-debt` |
-| the equality gates (`styleguide-styled-components`, `styleguide-magnitude-budget`, `styleguide-fire-and-forget-commands`) | by hand, from the figure the failure prints |
+| the equality gates (`styleguide-styled-components`, `styleguide-magnitude-budget`) | by hand, from the figure the failure prints |
 
 The tools that rewrite a shrink-only list rewrite the whole of it, which is safe because the gate refuses a list that grew. The act gate is different: its numbers are a race rather than a census, so rewriting all of it from one run writes down that run's number for files the change never touched.
 

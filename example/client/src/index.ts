@@ -1,5 +1,5 @@
 import "./topics.js";
-import "./reckoner.js";
+import "./prediction.js";
 import "./Heartbeat/index.js";
 
 export { EXAMPLE } from "./uplink.js";

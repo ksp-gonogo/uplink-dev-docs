@@ -18,8 +18,8 @@ npm run build    # check, then build to docs/.vitepress/dist
 
 The Guide's worked Uplink, `example/`, depends on **published packages only**:
 `@ksp-gonogo/sitrep-sdk`, `@ksp-gonogo/ui-kit` and `@ksp-gonogo/uplink-tools`
-from npm and `KspGonogo.Sitrep.Contract` from nuget.org, at the release
-candidate `reference/artifacts.json` names, plus React, styled-components and
+from npm and `KspGonogo.Sitrep.Contract` from nuget.org, at the
+version `published` names in `reference/artifacts.json`, plus React, styled-components and
 third-party packages. No workspace links, no `file:` dependencies, no path into
 another checkout.
 
@@ -47,14 +47,29 @@ stale independently, so a red compile must not take the others offline with it.
 
 | Gate | Checks |
 | --- | --- |
-| the worked Uplink | `new` run again writes exactly the example's files, bar the listed edits; then `npm ci`, `bake`, `codegen:check`, `typecheck`, `npm test` and `dotnet test mod-tests` in it. Needs the .NET SDK and the network |
+| the worked Uplink | `new` run again writes exactly the example's files, bar the listed edits; then `npm ci`, `bake`, `codegen:check`, `typecheck`, `uplink-tools check`, `npm test` and `dotnet test mod-tests` in it. Needs the .NET SDK and the network |
 | reference examples | Every file under `reference/examples/` typechecks against the packed artifacts, and the mod examples build against the packed contract |
 | include scan | Every `<<<` in `docs/` resolves to a real file, and to a real `#region` when one is named |
 | documented symbols | Every reference page has a live subject, every symbol it names is one the kit exports, and every internal link lands |
 | reference pages | Every page under `docs/reference/` is generated, and none is edited or committed |
 | page categories | Every category gonogo's `published-page-categories.json` says has a page has one here, and it names every category that does |
+| ratchets | No list of known faults grows or keeps an entry that is fixed, every `check-*.mjs` script is run by `npm run build` or by a workflow step, and CI runs that build on every push |
+| documented commands | Every `uplink-tools` and `pnpm dev` command in a shell block names a verb and flags that exist, and every one of them is named on a Guide page |
 
-Each gate grades a planted fault first, and reports BLIND if it does not find it.
+`npm run build` runs `npm run check` and these as well, in this order. It stops at the first that fails:
+
+| Script | When | Checks |
+| --- | --- | --- |
+| `test:uplinks` | before the build | The tests of the Uplink pages' loader, links, Markdown, routes and saved list |
+| `check:units` | before the build | The Guide's "How each unit is drawn" section names every constant of the contract's `Units` class, and no other |
+| `test:reference` | before the build | The tests of how a Topic's description is written |
+| `test:channels` | before the build | The tests of the scripts that choose the release and release-candidate channels and pin the example |
+| `check:rendered` | after it | No page is empty, and every link and anchor in a page's article lands |
+| `check:links` | after it | Every documented symbol named on the built site links to its entry |
+| `check:demos` | after it | Every live example draws something in a real browser, with no error |
+| `check:uplink-viewer` | after it | The example Uplink can be added to the built `/uplinks` page and draws its widget, and a changed bundle is refused |
+
+Each gate of `npm run check` grades a planted fault first, and reports BLIND if it does not find it.
 
 The include scan exists because VitePress renders a missing include as an error block
 inside the page instead of failing the build, so a broken include would ship
@@ -62,8 +77,7 @@ looking like content.
 
 The symbol check exists because nothing else can see a page for a component that has
 been deleted. Markdown compiles against nothing, and neither client pass can
-stand in for it: they compile the example, not the names in the prose, and the
-release candidate on npm can lag the kit these pages describe. That check therefore reads
+stand in for it: they compile the example, not the names in the prose. That check therefore reads
 its truth from `packages/ui-kit/src/index.ts` in a gonogo checkout, through the
 TypeScript checker so `export *` chains are followed rather than guessed.
 
@@ -127,9 +141,9 @@ npm run reference        # install the artifacts into .reference/, then write th
 ```
 
 `reference/artifacts.json` names each package as a `file:` tarball, and
-`gonogo` there pins the commit CI packs them from. When the release candidates
-are published it names versions instead, and the pack step and the pin go
-away.
+`gonogo` there pins the commit CI packs them from: the commit of the release
+`published` names, with the npm dist-tag it is on. The example is checked
+against that release as npm and nuget.org serve it.
 
 - **TypeScript**: TypeDoc reads the packed `.d.ts` and its TSDoc;
   `scripts/reference/typescript.mjs` writes the Markdown, because a page here

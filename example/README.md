@@ -3,7 +3,7 @@
 
 # Example
 
-The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a forward model that carries the count between samples.
+The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a model that adds the electric charge a part draws to the prediction of a flight.
 
 An Uplink for [Gonogo](https://ksp-gonogo.github.io/), the mission-control dashboard for Kerbal Space Program that runs in a web browser on any screen.
 
@@ -19,7 +19,7 @@ Releases: https://github.com/ksp-gonogo/uplink-dev-docs/releases?q=example-v
 
 ### Heartbeat
 
-How many samples the Example Uplink has published, and the game time of the latest one, carried forward between samples. Reset starts the count again.
+How many samples the Example Uplink has published, and the game time of the latest one. Reset starts the count again.
 
 <details>
 <summary>Widget details</summary>
@@ -66,15 +66,6 @@ How many samples the Example Uplink has published, and the game time of the late
 | Args | Fields |
 | --- | --- |
 | `ExampleResetArgs` | — |
-
-</details>
-
-<details>
-<summary>Models</summary>
-
-| Kind | Id |
-| --- | --- |
-| forward model | `example.heartbeat` |
 
 </details>
 

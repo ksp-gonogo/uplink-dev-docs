@@ -20,7 +20,7 @@ This is why each channel, in its declaration, and each command, in its arguments
 
 ## Reckoning
 
-Between samples, and across a signal delay, the last value received is older than the moment the operator is looking at. **Reckoning** is a forward model's answer to "what is it now": a value carried forward from the last observation by a model the reading names, such as a rate or an orbit. A reckoned value is always marked as modelled, never passed off as observed, and a model that cannot be sure declines and says why. See [Reckoning](/reference/concepts/reckoning), and [Writing a reckoner](/guide/reckoners) to build one.
+Between samples, and across a signal delay, the last value received is older than the moment the operator is looking at. **Reckoning** is the answer to "what is it now" from the app's prediction: a value worked out from the last observations by a method the reading names, such as an orbit or a simulated flight. A reckoned value is always marked as modelled, never passed off as observed, and where the prediction cannot say, the reading gives the reason. See [Reckoning](/reference/concepts/reckoning), and [Adding a prediction model](/guide/reckoners) to tell the prediction what your mod does to a craft.
 
 ## Values and units
 

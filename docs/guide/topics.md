@@ -8,15 +8,13 @@ In `mod-contract/ExamplePayloads.cs`:
 
 <<< ../../example/mod-contract/ExamplePayloads.cs#heartbeat{cs}
 
-The file starts with the `using` lines `new` wrote: `using Sitrep.Contract;`, which provides `SitrepContract`, `SitrepTopic`, `SitrepUnit` and `Units` (and `SitrepReckonable`, once you add it), the guarded `using Reinforced.Typings.Attributes;` that provides `TsInterface`, and the file-scoped `namespace GonogoExampleUplink;`. Start any file of your own for payloads the same way.
+The file starts with the `using` lines `new` wrote: `using Sitrep.Contract;`, which provides `SitrepContract`, `SitrepTopic`, `SitrepUnit` and `Units`, the guarded `using Reinforced.Typings.Attributes;` that provides `TsInterface`, and the file-scoped `namespace GonogoExampleUplink;`. Start any file of your own for payloads the same way.
 
 Every Topic's payload is a class in the contract slice, carrying three attributes:
 
 - **`SitrepContractAttribute`** marks it as a wire type
 - **`SitrepTopicAttribute`** names the Topic it is the payload of
 - **`TsInterface`**, from the [Reinforced.Typings](https://www.nuget.org/packages/Reinforced.Typings) package codegen runs, tells codegen to write a TypeScript interface for it. It sits inside `#if SITREP_CODEGEN` because it exists only in the build `codegen` runs, never in the assembly you ship, and so does the `using Reinforced.Typings.Attributes;` at the top of the file
-
-In the finished example the heartbeat's `Ticks` property also carries `SitrepReckonableAttribute` (`new` does not write it), which says the client may carry the value forward between samples with a forward model of its own: its first argument names the kind of model (`ReckoningBases.RateIntegration`, a rate carried forward) and its second the other input the model needs, named as a property of the same payload (`"ut"`, the game time of the sample). Add it when you write a reckoner ([Writing a reckoner](/guide/reckoners#marking-the-value-in-the-contract)).
 
 A property carrying `SitrepUnitAttribute` reaches the client as a quantity in that unit, such as `Value<"ut">` for `Units.UniversalTime`. [`Units`](/reference/mod/serialization#Units), on the Serialization page, lists every unit, and [How each unit is drawn](#how-each-unit-is-drawn), below, gives each one's id and how it reads; the ones an Uplink reaches for most:
 
@@ -46,7 +44,7 @@ A nullable property reaches the client as a field that can be `null`. The doc co
 
 Name Topics `<uplinkId>.<thing>`. The prefix keeps them clear of every other Uplink's.
 
-The class is the type of the payload, but the plugin publishes a dictionary and not an instance of it ([Publishing](#publishing) below), so the dictionary's keys and this class are kept in step by hand.
+The plugin can publish an instance of this class, or a dictionary with the same keys ([Publishing](#publishing) below).
 
 ### How each unit is drawn
 
@@ -54,7 +52,7 @@ The class is the type of the payload, but the plugin publishes a dictionary and 
 
 For a latitude or a longitude use `Units.Degrees`: it is what the contract's own `latitude` and `longitude` fields carry, drawn as `28.61°`. The wire carries the angle in degrees, not radians, and a longitude is passed through in the range the game reports. `Units.Radians` is for an angle a field carries in radians.
 
-A vector field is a `Vec3`, which carries x, y and z and nothing about what they measure. Mark it with `[SitrepUnit(...)]` for the unit of all three components and `[SitrepFrame(Frames.BodyCentredInertial)]`, or another member of `Frames` listed next, for the frame they are expressed in. `Frames.BodyCentredInertial` and `Frames.BodyCentredRotating` have their origin at the reference body's centre, with axes that stay fixed or turn with the body's spin. `Frames.SubjectRelative` is a displacement from the active vessel or its docking port, along the game's scene axes. `Frames.VesselLocal` and `Frames.PartLocal` use the construction axes of the vessel or of one part. A position read from another mod that does not say which frame it is in is no exception: find out, convert it, or say in the field's doc comment that the frame is unverified.
+A vector field is a `Vec3`, which carries x, y and z and nothing about what they measure. Mark it with `[SitrepUnit(...)]` for the unit of all three components and `[SitrepFrame(Frames.BodyCentredInertial)]`, or another member of `Frames` listed next, for the frame they are expressed in. `Frames.BodyCentredInertial` and `Frames.BodyCentredRotating` have their origin at the reference body's centre, with axes that stay fixed or turn with the body's spin. `Frames.SubjectRelative` is a displacement from the active vessel, along the game's scene axes. `Frames.PortRelative` is a displacement or a difference in velocity from the active vessel's own docking port, along that port's axes: x to its right, y up and z forward along the docking axis. `Frames.VesselLocal` and `Frames.PartLocal` use the construction axes of the vessel or of one part. A position read from another mod that does not say which frame it is in is no exception: find out, convert it, or say in the field's doc comment that the frame is unverified.
 
 | Member | Client unit id | Value sent | Drawn as |
 | --- | --- | --- | --- |
@@ -195,9 +193,17 @@ A Topic whose payload is one bare value, such as the `<id>.available` boolean [W
 
 ## Publishing
 
-The heartbeat's sample function, on [the plugin class](/guide/plugin#the-sample), returns a `Dictionary<string, object?>`, not an instance of `ExampleHeartbeat`. The Gonogo mod writes dictionaries, lists, strings, numbers and booleans, and its own contract's types, but not a class of yours. So build the payload as a dictionary whose keys are the payload type's property names in camelCase (`ut`, `ticks`), with an enum as its number and a nested object as another dictionary.
+Publish an instance of the payload class:
 
-Nothing compares the dictionary with the payload type, so a key spelled differently arrives as a field the client never reads. Hold the two together in the plugin's tests, as the scaffold's `CarriesTheSnapshotUtAndACountThatAdvances` does. A sample the mod cannot write marks the Uplink unavailable, and every subscriber receives an error naming the type.
+```cs
+new ExampleHeartbeat { Ut = 110, Ticks = 20 }
+```
+
+The Gonogo mod writes a class marked `SitrepContractAttribute` by its public properties, with each name in camelCase, so this reaches the client as `{"ut":110,"ticks":20}`. The compiler checks every name, and a property added to the class is on the wire with nothing else to change. A class without the attribute cannot be written: it throws a `NotSupportedException` that names the type, so mark every class nested in a payload too.
+
+A payload can also be a dictionary, which is what the scaffold's heartbeat returns ([the plugin class](/guide/plugin#the-sample)). Its keys are the payload type's property names in camelCase (`ut`, `ticks`), with an enum as its number and a nested object as another dictionary. Nothing compares the dictionary with the payload type, so a key spelled differently arrives as a field the client never reads. Hold the two together in the plugin's tests, as the scaffold's `CarriesTheSnapshotUtAndACountThatAdvances` does.
+
+A sample the mod cannot write marks the Uplink unavailable, and every subscriber receives an error naming the type.
 
 ## The three ways to publish
 

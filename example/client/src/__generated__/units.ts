@@ -202,6 +202,5 @@ export const GENERATED_CONTRACT_TAGS = {
     "example.heartbeat": "Example heartbeat",
   },
   reckonable: [
-    { topic: "example.heartbeat", field: "ticks", basis: "rate-integration", inputs: [ { topic: "", path: "ut" } ] },
   ],
 } as const;

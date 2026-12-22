@@ -21,7 +21,7 @@ The scaffold's `package.json` installs everything these import, `@testing-librar
 
 A widget rendered alone has no data, which is the waiting state, and worth a test of its own. To feed it, render it inside a stream fixture. From `client/src/Heartbeat/index.test.tsx`:
 
-<<< ../../example/client/src/Heartbeat/index.test.tsx#reckoned
+<<< ../../example/client/src/Heartbeat/index.test.tsx#received
 
 `setupStreamFixture` builds the app's telemetry pipeline over a transport the test feeds by hand. Render inside its `Provider`, then `emit` payloads in the form the plugin sends them, plain numbers included, with the game time each was true at. `pinnedUt` fixes the game time the operator's screen is at (1000000 when a fixture names none; a test calling `setupStreamFixture` states it itself). Wrap emits in `act` and end with `store.beginFrame()`, so React and the pipeline both settle before you assert.
 
@@ -65,7 +65,7 @@ The [`@ksp-gonogo/uplink-tools` README](https://www.npmjs.com/package/@ksp-gonog
 
 ## The plugin's tests
 
-`mod-tests/` is an xunit project that compiles the plugin's own sources, so a test constructs the plugin class and calls it directly: its manifest, its sample function, its command handlers. On a test project the `KspGonogo.Sitrep.Contract` package also brings `Sitrep.Contract.TestSupport`, with fake hosts and checks of the rules a manifest must follow, among them `CommandRegistrationAssertion` (every handler and publisher the plugin registers is one its manifest declares), `UnitCoverageAssertion` (every field of the contract slice names its unit), `ReckonabilityAssertion` (a field the client has a reckoner for publishes what its model needs, [Writing a reckoner](/guide/reckoners)), `Sitrep.Contract.TestSupport.WirePayload`, a C# helper that serialises a payload the way the Gonogo mod writes it and `ClockedUplinkHost` (a host that records what the plugin publishes). The Reference does not cover these C# helpers; their doc comments are in the package. `CommandRegistrationAssertion` is a static class whose methods take the plugin and return what is wrong, an empty list when correct:
+`mod-tests/` is an xunit project that compiles the plugin's own sources, so a test constructs the plugin class and calls it directly: its manifest, its sample function, its command handlers. On a test project the `KspGonogo.Sitrep.Contract` package also brings `Sitrep.Contract.TestSupport`, with fake hosts and checks of the rules a manifest must follow, among them `CommandRegistrationAssertion` (every handler and publisher the plugin registers is one its manifest declares), `UnitCoverageAssertion` (every field of the contract slice names its unit), `Sitrep.Contract.TestSupport.WirePayload`, a C# helper that serialises a payload the way the Gonogo mod writes it and `ClockedUplinkHost` (a host that records what the plugin publishes). The Reference does not cover these C# helpers; their doc comments are in the package. `CommandRegistrationAssertion` is a static class whose methods take the plugin and return what is wrong, an empty list when correct:
 
 ```cs
 using Sitrep.Contract.TestSupport;
@@ -79,7 +79,7 @@ public void EveryHandlerAndPublisherIsDeclared()
 }
 ```
 
-`UnitCoverageAssertion.AssertExhaustive` and `ReckonabilityAssertion.Problems` are called the same way, from a test in `mod-tests/`. `WirePayload` and `ClockedUplinkHost` are a helper and a host rather than checks, and their doc comments in the package say how to use them. Run the tests with `dotnet test ../mod-tests` from `client/`.
+`UnitCoverageAssertion.AssertExhaustive` is called the same way, from a test in `mod-tests/`. `WirePayload` and `ClockedUplinkHost` are a helper and a host rather than checks, and their doc comments in the package say how to use them. Run the tests with `dotnet test ../mod-tests` from `client/`.
 
 A plugin that references KSP's or a mod's assemblies has code the test project cannot compile, since it has no KSP. Keep that code in a file of its own, and leave that file out in `mod-tests/GonogoExampleUplink.Tests.csproj`, beside the line that compiles the plugin's sources:
 
@@ -116,7 +116,7 @@ npm run check               # the client's own rules, and its types under Node's
 
 `npx uplink-tools check` reads the client with the TypeScript compiler and reports what is wrong with it, with the one command that heals each finding. It exits 0 when nothing is found, 1 when findings remain, and 2 when it could not run. `--fix` writes the files `check` owns and then verifies again, and is refused when `CI` is set. `--only` and `--skip` take a comma-separated list of groups, and `--json` prints the findings and nothing else.
 
-The `declarations` group compares the Topics a widget reads with the ones it declares. A read `check` cannot name, such as a Topic chosen at runtime, takes a `// gonogo:reads <topic or family>` comment above the call, where a family is a pattern for a set of Topic ids with whole-segment `<name>` placeholders, such as one Topic per body: `// gonogo:reads scansat.coverage.<body>.<type>` stands for every body and every type. The groups are `declarations`, `page`, `manifest`, `bake`, `codegen`, `imports`, `plugin`, `actions` and `docs-prose`, one per part of the Uplink the rules read, and `docs-prose` is reported skipped. Three more groups start a process, so they run only when `--only` names them:
+The `declarations` group compares the Topics a widget reads with the ones it declares. A read `check` cannot name, such as a Topic chosen at runtime, takes a `// gonogo:reads <topic or family>` comment above the call, where a family is a pattern for a set of Topic ids with whole-segment `<name>` placeholders, such as one Topic per body: `// gonogo:reads scansat.coverage.<body>.<type>` stands for every body and every type. The groups are `declarations`, `page`, `manifest`, `bake`, `codegen`, `imports`, `plugin`, `actions`, `commands`, `reckoning` and `docs-prose`, one per part of the Uplink the rules read, and `docs-prose` is reported skipped. `reckoning` refuses a value the client carries forward by its own maths ([Adding a prediction model](/guide/reckoners#what-check-refuses)). Three more groups start a process, so they run only when `--only` names them:
 
 - `npx uplink-tools check --only loadable` imports, in a bare `node`, every entry point of the `@ksp-gonogo` packages the client depends on that gonogo publishes, the way anything outside a bundler would. A test run does not answer it, because the test runner inlines those packages and finds files Node refuses to. The kit's root barrel and the entry points that reach it cannot be imported by a bare Node, so they are listed as exempt, and `check` warns when one starts to load
 - `npx uplink-tools check --only nodenext` typechecks the client under Node's module resolution, from `tsconfig.nodenext.json`, which a bundler-only typecheck cannot see. `npm run check` names it

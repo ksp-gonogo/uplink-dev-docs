@@ -16,7 +16,7 @@ npm run release
 2. **Bake** (`uplink-tools bake`) two things into the plugin's generated files: the URL the bundle will be hosted at, and the bundle's hash, a SHA-256 written `sha256-<hex>`
 3. **Compile** the plugin in Release
 4. **Check** that the compiled plugin carries the URL and hash that were baked
-5. **Package** (`uplink-tools package`) the plugin as `dist/GonogoExampleUplink.zip` in the Uplink's own folder, beside `client/` and not inside it, holding `GameData/GonogoExampleUplink/Plugins/` with the plugin and its contract slice, and nothing else. The netkan (CKAN's metadata, see below) is written beside the zip, not inside it
+5. **Package** (`uplink-tools package`) the plugin as `dist/GonogoExampleUplink.zip` in the Uplink's own folder, beside `client/` and not inside it, holding `GameData/GonogoExampleUplink/Plugins/` with the plugin and its contract slice. A `LICENSE`, any `NOTICE*.txt` and any `*.cfg` in the plugin's `mod/` folder go in the zip as well. The netkan (CKAN's metadata, see below) is written beside the zip, not inside it
 
 The app loads a client only when the plugin vouches for the exact bundle it fetched, so the bundle must be built and hashed before the plugin is compiled. A plugin compiled first builds and passes its tests, and the app shows none of its widgets. `release` refuses to run while `client.url` in `uplink.json` is still the placeholder `new` writes without a repository, and while the version's three places disagree ([A new version](#a-new-version)).
 
@@ -43,10 +43,10 @@ So a player needs only your plugin installed: the client follows from it.
 The order is: set the repository in `uplink.json` (`new --repo`), run `npm run release`, publish the bundle it built at `client.url`, then install the zip. `client.url` in `uplink.json` is where the app fetches the bundle, and it must be set before `release` bakes it, though the file need not exist there until a player's app loads it. With `--repo acme/example` (here `acme/example` stands for the `--repo` you gave `new`, and your own owner and name are in `client.url`), `new` points it at jsDelivr, which serves files from a GitHub repository:
 
 ```
-https://cdn.jsdelivr.net/gh/acme/example@releases/releases/example/0.0.0-development/example.client.js
+https://cdn.jsdelivr.net/gh/acme/example@example-client-v0.0.0-development/releases/example/0.0.0-development/example.client.js
 ```
 
-That is the file `releases/example/0.0.0-development/example.client.js` on your repository's `releases` branch.
+That is the file `releases/example/0.0.0-development/example.client.js` at the tag `example-client-v0.0.0-development` of your repository, which is `<id>-client-v<version>`. Each version has a tag of its own, holding that version's files and nothing else, because jsDelivr limits the size of everything a branch or tag holds.
 
 ### Publishing with `publish`
 
@@ -56,23 +56,26 @@ For a jsDelivr URL, `publish` does the whole job; the by-hand steps further down
 npx uplink-tools publish
 ```
 
-It copies the built bundle and its `gonogo-uplink.json` into a worktree of the ref the URL names (by default `.releases/` in the Uplink, which it creates from the remote's branch, or as a new orphan branch when the remote has none) and prints the links. A published version is never overwritten: a bundle that differs from the one already there is a new version with its own URL. `--push` commits what changed, pushes it to the ref and checks the remote holds the commit, `--purge` asks jsDelivr to drop its cached copy of both URLs, and `--tag <tag>` refuses unless the tag is `example-v0.0.0-development`, which is `<id>-v<version>`. `release --tag <tag>` applies the same rule, so a release workflow triggered by a tag can stop on a tag that does not match the version it builds. For any other host, `--to <dir>` names the folder that is served at the URL's root.
+It copies the built bundle, its `gonogo-uplink.json` and the spec sheet, `spec.json`, into a new temporary folder and prints their links. `--push` then commits them on their own, with none of your source's history, tags the commit with the tag the URL names and pushes the tag. A published version is never overwritten: pushing the same files again says the tag already holds them, and a bundle that differs fails, because a changed bundle is a new version with its own tag. `--purge` asks jsDelivr to drop its cached copy of both URLs, and `--tag <tag>` refuses unless the tag is `example-v0.0.0-development`, which is `<id>-v<version>`. `release --tag <tag>` applies the same rule, so a release workflow triggered by a tag can stop on a tag that does not match the version it builds. For any other host, `--to <dir>` names the folder that is served at the URL's root.
 
-`publish` without `--push` is its dry run. It needs the folder to be a git repository with at least one commit and an `origin` remote, which need not exist yet: the address only names the links it prints. It copies the files into the worktree and prints the links, and commits and sends nothing. If a `--push` fails (a remote that cannot be reached, a wrong address), the release stays committed in the worktree, and running `publish --push` again sends that commit, and says "already on" the ref only once the remote holds it.
+`publish` without `--push` is its dry run: it commits and sends nothing, and leaves the folder for you to look at. It needs the Uplink to be a git repository with an `origin` remote it can reach, because it asks the remote whether the tag is already there.
+
+A `client.url` that names a branch instead of a tag, such as `@releases`, still works. `publish` then keeps a worktree of that branch in `.releases/` in the Uplink and adds each version to it, so add `.releases/` to `.gitignore`.
 
 ### Publishing by hand
 
-To publish the first version without `publish`, from the Uplink's folder, with git 2.42 or later (`git --version` shows it; older git has no `worktree add --orphan` and answers with its usage text, and [git-scm.com](https://git-scm.com/downloads) has a newer one; the folder must be a git repository with at least one commit and an `origin` remote; run `git init`, commit and add the remote first if it is not):
+To publish a version without `publish`, after `release`, from the Uplink's folder:
 
 ```bash
-git worktree add --orphan -b releases ../example-releases
-mkdir -p ../example-releases/releases/example/0.0.0-development
-cp client/dist/example/example.client.js client/dist/example/gonogo-uplink.json client/dist/example/example.gonogo-uplink.json ../example-releases/releases/example/0.0.0-development/
-cd ../example-releases
-git add releases && git commit -m "Release example 0.0.0-development" && git push -u origin releases
+mkdir ../example-client && cd ../example-client && git init
+mkdir -p releases/example/0.0.0-development
+cp ../example/client/dist/example/example.client.js ../example/client/dist/example/gonogo-uplink.json ../example/client/dist/example/example.gonogo-uplink.json ../example/client/docs/spec.json releases/example/0.0.0-development/
+git add releases && git commit -m "Release example 0.0.0-development"
+git tag example-client-v0.0.0-development
+git push https://github.com/acme/example.git example-client-v0.0.0-development
 ```
 
-`git worktree add --orphan` makes a worktree on a new branch with no history, so the bundles stay off your source branch, and `../example-releases` is any folder beside the Uplink's. Outside WSL, in PowerShell, `mkdir -p` and `cp` are `New-Item -ItemType Directory -Force` and `Copy-Item` ([Known limits](/guide/limits#the-tools)). For a later version, `git worktree add ../example-releases releases` checks the branch out again, and the files go in that version's folder. Keep the manifest beside the bundle under exactly its name: the app looks for `example.gonogo-uplink.json` first, then `gonogo-uplink.json`, from the bundle's own URL.
+`../example-client` is any new folder outside the Uplink's. It is a repository of its own, so the commit holds the released files and none of your source, and the last line pushes that one tag to the repository `client.url` names. Outside WSL, in PowerShell, `mkdir -p` and `cp` are `New-Item -ItemType Directory -Force` and `Copy-Item` ([Known limits](/guide/limits#the-tools)). For a later version, delete the folder and do the same with the new version in place of `0.0.0-development`. Keep the manifest beside the bundle under exactly its name: the app looks for `example.gonogo-uplink.json` first, then `gonogo-uplink.json`, from the bundle's own URL.
 
 `new` writes this URL only when it knows the repository, from `--repo` or this directory's GitHub remote. With `--no-repo`, it writes a placeholder (the owner `your-github-owner`), and `release` refuses to run until you set `repo` and `client.url` in `uplink.json` to where the bundle will really be published ([uplink.json](/guide/uplink-json#what-release-refuses)). To dry-run the whole of `release` before you have a repository, set them to any owner and name other than the placeholder: `release` contacts nothing, it builds, bakes, compiles and zips, so the run proves every step works. The zip it writes names a URL that serves nothing, so do not install or share it; set the real values and run `release` again when the repository exists.
 
@@ -84,9 +87,9 @@ The committed files hold the placeholder `0.0.0-development`. `uplink-tools vers
 
 - `version` in `client/package.json` and `client/package-lock.json`, which `bake` writes into the plugin
 - `UPLINK_VERSION` in `client/src/uplink.ts`
-- The version folder in `client.url` in `uplink.json`
+- `client.url` in `uplink.json`, in its version folder and in the tag it names
 
-It then writes the page, which carries the version into the README and `gonogo-uplink.json`, and puts every file back if a step fails. `--bump patch`, `minor`, `major` or `auto` with `--from <version>` works the next version out from the last release instead. Then run `npm run release`, which refuses while the three places disagree.
+It then writes the page, which carries the version into the README and `gonogo-uplink.json`, and puts every file back if a step fails. `--bump patch`, `minor`, `major`, `rc` or `auto` with `--from <version>` works the next version out from the last release instead. Then run `npm run release`, which refuses while the three places disagree.
 
 `uplink-tools deps` reads the mod and the packages this Uplink pins against every channel they publish on and says which pins are behind; `uplink-tools deps bump` moves them and runs the checks against the new versions.
 
@@ -99,7 +102,7 @@ KSP/GameData/GonogoExampleUplink/Plugins/GonogoExampleUplink.dll
 KSP/GameData/GonogoExampleUplink/Plugins/GonogoExampleUplink.Contract.dll
 ```
 
-Never put it inside `GameData/Gonogo/`, and never add a copy of `Sitrep.Contract.dll`: the Gonogo mod provides it. Start the game and connect the app ([Start here](/guide/#what-else-you-need) says where to get both). With KSP on the same computer the app connects to `localhost` on port 8090 with nothing to set; for another computer, set its address in the app's **Settings**, **Connection** tab, **Telemetry stream** row ([Connecting the dashboard to KSP](https://github.com/ksp-gonogo/gonogo/blob/main/docs/KSP-SETUP.md#connecting-the-dashboard-to-ksp), in the Gonogo repository).
+Never put it inside `GameData/Gonogo/`, and never add a copy of `Sitrep.Contract.dll`: the Gonogo mod provides it. Start the game and connect the app ([Start here](/guide/#what-else-you-need) says where to get both). With KSP on the same computer the app connects to `localhost` on port 8090 with nothing to set; for another computer, set its address in the app's **Settings**, **Connection** tab, **Telemetry stream** row ([Checking it works](https://github.com/ksp-gonogo/gonogo/blob/main/docs/KSP-SETUP.md#checking-it-works), in the Gonogo repository).
 
 ## Checking it loaded
 
@@ -140,6 +143,6 @@ The netkan `new` writes, and so the copy `release` makes of it, has no `$kref`, 
 - [CKAN's guide to adding a mod](https://github.com/KSP-CKAN/CKAN/wiki/Adding-a-mod-to-the-CKAN)
 - [SpaceDock](https://spacedock.info/), which hosts a mod's zip and which CKAN can index from
 
-`uplink-tools` has no netkan check and this Guide names no local validator. The first check of the metadata is CKAN's own, when it is submitted.
+The last step of `release`, `uplink-tools package`, refuses a netkan whose `install` stanza names a path the zip does not hold. It checks nothing else in the file, so a wrong `$kref` or a misspelt identifier in `depends` is first found by CKAN's own check, when you submit it. For an Uplink that wraps a mod, `uplink-tools deps verify-ckan` asks CKAN whether `mod.ckanVersion` in `uplink.json` is spelled exactly as CKAN lists that version ([the command-line reference](/reference/tools/command-line#deps)).
 
 Next: [uplink.json](/guide/uplink-json).
