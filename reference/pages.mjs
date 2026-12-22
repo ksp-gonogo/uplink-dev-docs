@@ -45,6 +45,10 @@
  *   list from `COMMAND_IDS`, are written as includes for the guides under
  *   `docs/.vitepress/includes/`
  *
+ * `since` names the first release whose packages carry what a page documents.
+ * A channel built from an earlier release has no such page; from that release
+ * on, the page is held to the same checks as any other.
+ *
  * `examples` are the live examples at the top of the page, each an `id`, a
  * `title` when there is more than one, and the file under `reference/examples/`
  * it renders and shows (`file`, `export`), fed by `stream` when it reads
@@ -60,7 +64,7 @@
  * as one of its states, and `extensions` the story (`file#Export`) that
  * renders each slot's scaffolding.
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -88,4 +92,19 @@ async function loadPages() {
   return pages;
 }
 
-export const PAGES = await loadPages();
+const releaseOf = (version) => version.split("-")[0].split(".").map(Number);
+
+/**
+ * Whether the packages at `version` are of the release `since` or a later one.
+ * A release candidate counts as the release it is a candidate for.
+ */
+export function carries(version, since) {
+  const [have, want] = [releaseOf(version), releaseOf(since)];
+  const at = have.findIndex((part, i) => part !== want[i]);
+  return at === -1 || have[at] > want[at];
+}
+
+const { published } = JSON.parse(readFileSync(resolve(PAGE_MODULES, "../artifacts.json"), "utf8"));
+
+/** The pages of the channel being built. */
+export const PAGES = (await loadPages()).filter((page) => !page.since || carries(published.version, page.since));
