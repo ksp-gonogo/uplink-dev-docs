@@ -222,6 +222,10 @@ GitHub Pages path (`DOCS_BASE` overrides it: the release-candidate channel is bu
 to `"/"` for a user or custom-domain site. Every internal link is root-relative,
 so the base is the only place the path appears.
 
+Each channel builds and deploys on its own. A channel that fails to build stays as
+the last run on `main` built it (`scripts/compose-site.mjs`), and the run that
+failed it, the nightly included, is red.
+
 Pages must be set to deploy from GitHub Actions in the repository settings.
 
 ## Layout
