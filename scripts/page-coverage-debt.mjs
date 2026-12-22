@@ -140,3 +140,6 @@ export const UNPAGED_EXPORTS = [
     ],
   },
 ];
+
+/** Core widgets on no page, each to be paged at `reference/widgets/<widget>`. */
+export const UNPAGED_WIDGETS = [{ widget: "flight-plan", since: "1.1.0" }];

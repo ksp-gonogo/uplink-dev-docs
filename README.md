@@ -106,7 +106,8 @@ fails `npm run reference`, bar the ceiling in `scripts/symbol-link-debt.mjs`.
 
 `npm run reference` also fails on an export that is on no reference page. It
 loads every entry point in each package's export map, whether or not a page
-names it. The exports still waiting for a page are in
+names it. A widget in uplink-tools' `widgets.json` with no widget page fails the
+same way. The exports and widgets still waiting for a page are in
 `scripts/page-coverage-debt.mjs`, each beside the page that is to hold it. That
 list only shrinks: an entry whose export has a page fails until it is deleted,
 and `check-ratchets.mjs` fails on a name the list did not hold before the push.

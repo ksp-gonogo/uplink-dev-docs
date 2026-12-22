@@ -147,9 +147,9 @@ function blind() {
   if (linkDebtFaults(["New"], ["New", "Old"]).stale.join() !== "Old") lost.push("a symbol link entry that now resolves");
   const clean = linkDebtFaults(["A"], ["A"]);
   if (clean.unresolved.length + clean.stale.length !== 0) lost.push("(clean) a symbol link list equal to the scan was reported");
-  const held = { NOT_FOR_AUTHORS: { "p/app": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old"] }] };
-  const grown = { NOT_FOR_AUTHORS: { "p/app": "", "p/more": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old", "New"] }] };
-  if (grownCoverage(held, grown).join() !== "p/more (whole entry point),p New") lost.push("a page coverage list that grew");
+  const held = { NOT_FOR_AUTHORS: { "p/app": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old"] }], UNPAGED_WIDGETS: [] };
+  const grown = { NOT_FOR_AUTHORS: { "p/app": "", "p/more": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old", "New"] }], UNPAGED_WIDGETS: [{ widget: "w" }] };
+  if (grownCoverage(held, grown).join() !== "p/more (whole entry point),p New,the w widget") lost.push("a page coverage list that grew");
   if (grownCoverage(grown, held).length !== 0) lost.push("(clean) a page coverage list that shrank was reported");
   const scripts = { build: "npm run a && npm run b", a: "node scripts/check-x.mjs", b: "node y.mjs" };
   const wired = expandScripts(scripts.build, scripts);
