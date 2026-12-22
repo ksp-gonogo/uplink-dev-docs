@@ -78,6 +78,10 @@ process.stdout.write("\n== reference pages ==\n");
 const { checkReferencePages } = await import("./check-reference-pages.mjs");
 failures.push(...(await checkReferencePages()));
 
+process.stdout.write("\n== page categories ==\n");
+const { checkPageCategories } = await import("./check-page-categories.mjs");
+failures.push(...checkPageCategories());
+
 process.stdout.write("\n== ratchets and CI wiring ==\n");
 const { checkRatchets } = await import("./check-ratchets.mjs");
 failures.push(...(await checkRatchets()));

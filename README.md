@@ -52,6 +52,7 @@ stale independently, so a red compile must not take the others offline with it.
 | include scan | Every `<<<` in `docs/` resolves to a real file, and to a real `#region` when one is named |
 | documented symbols | Every reference page has a live subject, every symbol it names is one the kit exports, and every internal link lands |
 | reference pages | Every page under `docs/reference/` is generated, and none is edited or committed |
+| page categories | Every category gonogo's `published-page-categories.json` says has a page has one here, and it names every category that does |
 
 Each gate grades a planted fault first, and reports BLIND if it does not find it.
 
