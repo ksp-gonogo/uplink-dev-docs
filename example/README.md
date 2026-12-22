@@ -28,9 +28,9 @@ How many samples the Example Uplink has published, and the game time of the late
 | --- | --- |
 | Widget id | `example-heartbeat` |
 | Reads | `example.heartbeat` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 6 × 4 |
 | Smallest size, in grid units | 5 × 4 |
-| Scenes | 1 |
 
 </details>
 
@@ -43,7 +43,7 @@ How many samples the Example Uplink has published, and the game time of the late
 | --- | --- |
 | Uplink id | `example` |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.14, extension API 7.0.0 |
 
 </details>
 
@@ -65,7 +65,7 @@ How many samples the Example Uplink has published, and the game time of the late
 
 | Args | Fields |
 | --- | --- |
-| `ExampleResetArgs` | – |
+| `ExampleResetArgs` | — |
 
 </details>
 

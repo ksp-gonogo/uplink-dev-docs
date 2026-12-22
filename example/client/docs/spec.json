@@ -64,7 +64,9 @@
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {

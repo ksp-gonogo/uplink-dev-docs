@@ -76,6 +76,8 @@ A vector field is a `Vec3`, which carries x, y and z and nothing about what they
 | `Units.Kilonewtons` | `"kN"` | `250` | 250.0 kN |
 | `Units.Kilopascals` | `"kPa"` | `101.3` | 101.30 kPa |
 | `Units.Kilowatts` | `"kW"` | `1500` | 1.5 MW |
+| `Units.Watts` | `"W"` | `250` | 250.0 W |
+| `Units.Hertz` | `"Hz"` | `1500` | 1.5 kHz |
 | `Units.Bits` | `"bit"` | `8000` | 1.0 KB |
 | `Units.BitsPerSecond` | `"bit/s"` | `2000` | 2.0 kbit/s |
 | `Units.RadPerSecond` | `"rad/s"` | `0.001` | 3.6000 rad/h |

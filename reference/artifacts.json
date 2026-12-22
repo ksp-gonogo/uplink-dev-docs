@@ -1,9 +1,9 @@
 {
-  "gonogo": "ac1d7a6fddf6acb6994a47e4e48483673a8a3f33",
+  "gonogo": "02f9a733bd43fd906cecd684225741f30fada180",
   "published": {
-    "version": "1.0.0",
-    "npmTag": "latest",
-    "name": "release"
+    "version": "1.1.0-rc.64",
+    "npmTag": "rc",
+    "name": "release candidate"
   },
   "npm": {
     "@ksp-gonogo/ui-kit": "file:../artifacts/ksp-gonogo-ui-kit.tgz",
