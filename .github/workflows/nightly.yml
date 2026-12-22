@@ -10,19 +10,28 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   stale:
     runs-on: ubuntu-24.04
+    outputs:
+      stale: ${{ steps.stale.outputs.stale }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - id: stale
-        run: echo "stale=$(node scripts/decide-channels.mjs --stale)" >> "$GITHUB_OUTPUT"
-      - if: steps.stale.outputs.stale == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref main
+        run: |
+          stale=$(node scripts/decide-channels.mjs --stale)
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+
+  # Called rather than dispatched: a dispatch succeeds as soon as it is accepted, whatever the run it starts goes on to do.
+  deploy:
+    needs: stale
+    if: needs.stale.outputs.stale == 'true'
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

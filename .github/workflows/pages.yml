@@ -9,6 +9,8 @@ name: Deploy docs
 on:
   push:
   workflow_dispatch:
+  # nightly.yml runs this as part of its own run, so a failed build or deploy fails the nightly.
+  workflow_call:
 
 permissions:
   contents: read
