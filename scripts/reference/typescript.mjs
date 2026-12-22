@@ -18,17 +18,18 @@ import { DOCS, INSTALL, SITE_BASE } from "./paths.mjs";
 /**
  * Load one entry point of an installed package as a TypeDoc project: its root,
  * or the subpath `entry` names (`"frames"` for `@ksp-gonogo/sitrep-sdk/frames`),
- * through the package's own export map.
+ * through the package's own export map. `install` is where the package and
+ * the `tsconfig.json` that lists its declarations are.
  */
-export async function loadPackage(name, entry) {
-  const dir = resolve(INSTALL, "node_modules", ...name.split("/"));
+export async function loadPackage(name, entry, install = INSTALL) {
+  const dir = resolve(install, "node_modules", ...name.split("/"));
   const key = entry ? `./${entry}` : ".";
   const target = JSON.parse(readFileSync(resolve(dir, "package.json"), "utf8")).exports?.[key];
   const types = typeof target === "string" ? target : target?.types;
   if (!types?.endsWith(".d.ts")) throw new Error(`${name} exports no declarations at ${key}`);
   const app = await Application.bootstrap({
     entryPoints: [resolve(dir, types)],
-    tsconfig: resolve(INSTALL, "tsconfig.json"),
+    tsconfig: resolve(install, "tsconfig.json"),
     skipErrorChecking: true,
     sort: ["source-order"],
     readme: "none",
