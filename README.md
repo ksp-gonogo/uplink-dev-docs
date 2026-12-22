@@ -103,6 +103,13 @@ Guide page, and drops a link that would only reach the top of the page it is
 on. A `{@link}` in a doc comment to a symbol with no reference entry
 fails `npm run reference`, bar the ceiling in `scripts/symbol-link-debt.mjs`.
 
+`npm run reference` also fails on an export that is on no reference page. It
+loads every entry point in each package's export map, whether or not a page
+names it. The exports still waiting for a page are in
+`scripts/page-coverage-debt.mjs`, each beside the page that is to hold it. That
+list only shrinks: an entry whose export has a page fails until it is deleted,
+and `check-ratchets.mjs` fails on a name the list did not hold before the push.
+
 ## The generated reference
 
 Most of `docs/reference/` is generated and never edited. Each generated page is

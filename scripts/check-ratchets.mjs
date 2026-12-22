@@ -1,6 +1,7 @@
 /**
  * Holds the docs checks themselves to account: each debt list must refuse
- * growth and report a stale entry, every `check-*.mjs` script must be reached
+ * growth and report a stale entry, `page-coverage-debt.mjs` must hold no name it
+ * did not hold before the push, every `check-*.mjs` script must be reached
  * by `npm run build` (or be declared in RUNS_ELSEWHERE and run by a pages.yml
  * step), and CI must run that build on every push.
  *
@@ -12,12 +13,13 @@
  *
  *   node scripts/check-ratchets.mjs
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { againstDebt, linkDebtFaults } from "./debt-ratchet.mjs";
+import { againstDebt, grownCoverage, linkDebtFaults } from "./debt-ratchet.mjs";
 import { MISSING_SYMBOL_DEBT, STALE_PAGE_DEBT } from "./doc-symbols-debt.mjs";
+import * as COVERAGE_DEBT from "./page-coverage-debt.mjs";
 import { UNRESOLVED_LINK_DEBT } from "./symbol-link-debt.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,6 +77,36 @@ export function privateNoteFaults(tracked) {
   return tracked.filter((file) => PRIVATE_NOTE_PATH.test(file));
 }
 
+const git = (...args) => spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
+
+/**
+ * The commit this push started from: `DEBT_BASE`, which pages.yml sets to the
+ * branch's tip before it. A new branch has none, and a local run sets none, so
+ * both compare with `main`. Null in a CI run that no push started, which has
+ * added nothing to compare.
+ */
+function debtBase() {
+  const pushed = process.env.DEBT_BASE;
+  if (pushed && !/^0+$/.test(pushed)) return pushed;
+  if (!pushed && process.env.CI === "true") return null;
+  const branchedAt = git("merge-base", "HEAD", "origin/main");
+  if (branchedAt.status === 0) return branchedAt.stdout.trim();
+  const fetched = git("fetch", "--no-tags", "--depth=1", "origin", "main");
+  if (fetched.status !== 0) throw new Error(`cannot fetch main to compare the debt lists with: ${fetched.stderr.trim()}`);
+  return git("rev-parse", "FETCH_HEAD").stdout.trim();
+}
+
+/** The page coverage lists as `commit` holds them, or null when it has none. A commit that cannot be read is an error, never a pass. */
+async function coverageDebtAt(commit) {
+  const missing = () => git("cat-file", "-e", `${commit}^{commit}`).status !== 0;
+  // CI clones one commit, so the one before the push is fetched by name.
+  if (missing()) git("fetch", "--no-tags", "--depth=1", "origin", commit);
+  if (missing()) throw new Error(`cannot read ${commit}, the commit to compare the debt lists with`);
+  const shown = git("show", `${commit}:scripts/page-coverage-debt.mjs`);
+  if (shown.status !== 0) return null;
+  return import(`data:text/javascript,${encodeURIComponent(shown.stdout)}`);
+}
+
 const PLANT_WORKFLOW = `name: x
 on:
   push:
@@ -115,6 +147,10 @@ function blind() {
   if (linkDebtFaults(["New"], ["New", "Old"]).stale.join() !== "Old") lost.push("a symbol link entry that now resolves");
   const clean = linkDebtFaults(["A"], ["A"]);
   if (clean.unresolved.length + clean.stale.length !== 0) lost.push("(clean) a symbol link list equal to the scan was reported");
+  const held = { NOT_FOR_AUTHORS: { "p/app": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old"] }] };
+  const grown = { NOT_FOR_AUTHORS: { "p/app": "", "p/more": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old", "New"] }] };
+  if (grownCoverage(held, grown).join() !== "p/more (whole entry point),p New") lost.push("a page coverage list that grew");
+  if (grownCoverage(grown, held).length !== 0) lost.push("(clean) a page coverage list that shrank was reported");
   const scripts = { build: "npm run a && npm run b", a: "node scripts/check-x.mjs", b: "node y.mjs" };
   const wired = expandScripts(scripts.build, scripts);
   if (unwiredChecks(["check-x.mjs", "check-lost.mjs"], wired).join() !== "check-lost.mjs") lost.push("a check script outside the build");
@@ -128,7 +164,7 @@ function blind() {
   return lost;
 }
 
-export function checkRatchets() {
+export async function checkRatchets() {
   const lost = blind();
   if (lost.length > 0) {
     console.log(`BLIND: the planted violations went unseen, so a clean result would mean nothing.\n  ${lost.join("\n  ")}`);
@@ -161,6 +197,13 @@ export function checkRatchets() {
     console.log(`pages.yml must run \`npm run build\` on every push, and it ${workflow.join("; and it ")}.`);
     failures.push("ratchets (workflow)");
   }
+  const base = debtBase();
+  const before = base === null ? null : await coverageDebtAt(base);
+  const added = before === null ? [] : grownCoverage(before, COVERAGE_DEBT);
+  if (added.length > 0) {
+    console.log(`scripts/page-coverage-debt.mjs only shrinks, and it gained these since ${base}. Write their page instead:\n  ${added.join("\n  ")}`);
+    failures.push("ratchets (page coverage debt grew)");
+  }
   const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
   const privateNotes = privateNoteFaults(tracked);
   if (privateNotes.length > 0) {
@@ -168,12 +211,13 @@ export function checkRatchets() {
     failures.push("ratchets (tracked private notes)");
   }
   if (failures.length === 0) {
-    const listed = Object.keys(STALE_PAGE_DEBT).length + Object.keys(MISSING_SYMBOL_DEBT).length + UNRESOLVED_LINK_DEBT.length;
-    console.log(`Ratchets: ${checks.length} check scripts wired into the build, pages.yml builds on every push, ${listed} debt entries (planted faults found: 13).`);
+    const listed =
+      Object.keys(STALE_PAGE_DEBT).length + Object.keys(MISSING_SYMBOL_DEBT).length + UNRESOLVED_LINK_DEBT.length + grownCoverage({}, COVERAGE_DEBT).length;
+    console.log(`Ratchets: ${checks.length} check scripts wired into the build, pages.yml builds on every push, ${listed} debt entries (planted faults found: 14).`);
   }
   return failures;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (checkRatchets().length > 0) process.exit(1);
+  if ((await checkRatchets()).length > 0) process.exit(1);
 }

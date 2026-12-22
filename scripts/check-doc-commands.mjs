@@ -9,9 +9,9 @@
  *
  *   COVERAGE. Every verb the CLI prints in its own usage, and every `pnpm dev`
  *   flag, is named on at least one guide page. It is the rule
- *   gonogo applies to a published export (nothing ships without a page),
- *   applied to the command line, so a flag added to the CLI turns this red
- *   until a page says what it does.
+ *   `npm run reference` applies to a published export (nothing ships without
+ *   a page), applied to the command line, so a flag added to the CLI turns
+ *   this red until a page says what it does.
  *
  * The usage text is read from a gonogo checkout (`packages/uplink-tools/src/cli`,
  * `check/command.ts`, `render/usage.ts`, `render/story.ts` and

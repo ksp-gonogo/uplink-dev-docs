@@ -19,6 +19,8 @@ import { commandListMd, declarationFieldsMd, packageIndexMd, readingStatesMd, re
 import { installArtifacts } from "./install.mjs";
 import { DOCS, GENERATED_HASHES, hashOf, PLANTED_DEMO_FILE, PLANTED_DEMOS, PUBLISHED, ROOT, storybookRoot } from "./paths.mjs";
 import { AMBIGUOUS_SYMBOLS } from "../ambiguous-symbols.mjs";
+import { blindToExports, entryPointsOf, exportFaults, ownExports, unpagedExports } from "../page-coverage.mjs";
+import { NOT_FOR_AUTHORS, UNPAGED_EXPORTS } from "../page-coverage-debt.mjs";
 import { linkDebtFaults } from "../debt-ratchet.mjs";
 import { UNRESOLVED_LINK_DEBT } from "../symbol-link-debt.mjs";
 import { anchorOf, assertModulesStateNoRecordFacts, loadWidgetRecords, recordOf, widgetHeaderMd } from "./widgets.mjs";
@@ -734,6 +736,35 @@ function assertStillAmbiguous(projects, index) {
   }
 }
 
+/**
+ * Every export on no reference page, as faults: one the debt list does not
+ * hold, one it holds for nothing, and an entry point excused from having pages
+ * that the packages no longer ship. Entry points no page names are loaded here,
+ * since `projects` holds only the ones a page does.
+ */
+async function exportCoverageFaults(projects, index) {
+  const lost = await blindToExports();
+  if (lost.length > 0) {
+    throw new Error(`BLIND: the planted package's ${lost.join(", ")} went unseen, so a clean result would mean nothing`);
+  }
+  const { npm } = JSON.parse(readFileSync(resolve(ROOT, "reference/artifacts.json"), "utf8"));
+  const entries = entryPointsOf(Object.keys(npm));
+  const surface = {};
+  for (const { package: name, entry, specifier } of entries) {
+    if (specifier in NOT_FOR_AUTHORS) continue;
+    surface[specifier] = ownExports(projects[specifier] ?? (await loadPackage(name, entry)));
+  }
+  const { unlisted, stale } = exportFaults(unpagedExports(surface, (name) => index.url(name) !== undefined), UNPAGED_EXPORTS, versionOf());
+  const gone = Object.keys(NOT_FOR_AUTHORS).filter((specifier) => !entries.some((e) => e.specifier === specifier));
+  console.log(`${Object.values(surface).flat().length} exports read over ${Object.keys(surface).length} entry points.`);
+  return [
+    unlisted.length > 0 &&
+      `${unlisted.length} exports are on no reference page: ${unlisted.join(", ")}. Add a page module under reference/pages/ for their @category.`,
+    stale.length > 0 && `scripts/page-coverage-debt.mjs lists ${stale.join(", ")}, which now has a page or is exported no longer. Delete the entry.`,
+    gone.length > 0 && `scripts/page-coverage-debt.mjs excuses ${gone.join(", ")}, which no package exports. Delete the entry.`,
+  ].filter(Boolean);
+}
+
 /* ------------------------------------------------------------------ *
  * Entry point.
  * ------------------------------------------------------------------ */
@@ -864,19 +895,14 @@ export async function generate({ install = true } = {}) {
   writeSidebar(PAGES, records);
   writeFileSync(GUIDE_LINK_LIST, `${JSON.stringify([...GUIDE_LINKS].sort(), null, 2)}\n`);
   recordWritten(written);
-  const unpaged = Object.entries(projects).flatMap(([specifier, project]) =>
-    (project.children ?? [])
-      .filter((c) => (c.sources ?? []).some((src) => src.fullFileName.includes("/@ksp-gonogo/")) && !index.url(c.name))
-      .map((c) => `${specifier} ${c.name}`),
-  );
-  if (unpaged.length > 0) {
-    console.log(`${unpaged.length} exported symbols are on no reference page, so a signature that names one cannot link it: ${unpaged.join(", ")}`);
-  }
+  // Every fault is collected before any is thrown, so one never hides another.
+  const faults = await exportCoverageFaults(projects, index);
   const { unresolved, stale } = linkDebtFaults(index.missed, UNRESOLVED_LINK_DEBT);
   if (unresolved.length > 0) {
-    throw new Error(`a doc comment links to ${unresolved.join(", ")}, which has no reference entry. Give it a @category, or name it without {@link}.`);
+    faults.push(`a doc comment links to ${unresolved.join(", ")}, which has no reference entry. Give it a @category, or name it without {@link}.`);
   }
-  if (stale.length > 0) throw new Error(`scripts/symbol-link-debt.mjs lists ${stale.join(", ")}, which now resolves. Delete the entry.`);
+  if (stale.length > 0) faults.push(`scripts/symbol-link-debt.mjs lists ${stale.join(", ")}, which now resolves. Delete the entry.`);
+  if (faults.length > 0) throw new Error(faults.join("\n"));
   console.log(`Generated ${written.length} reference pages:\n  ${written.join("\n  ")}`);
   console.log(`Wired ${writeDemoLoaders()}.`);
   console.log(`${undescribed.length} category pages open with no description of their category: ${undescribed.map((p) => p.path).join(", ")}`);

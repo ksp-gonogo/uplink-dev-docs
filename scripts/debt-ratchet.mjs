@@ -1,5 +1,5 @@
 /**
- * The two shrink-only rules every debt list in this repo follows, as pure
+ * The shrink-only rules every debt list in this repo follows, as pure
  * functions so `check-ratchets.mjs` can grade a planted violation with the
  * same code the real lists go through.
  */
@@ -26,4 +26,16 @@ export function linkDebtFaults(missed, debtList) {
     unresolved: missed.filter((name) => !debt.has(name)),
     stale: [...debt].filter((name) => !missed.includes(name)),
   };
+}
+
+/** Every name the page coverage lists hold, whichever list it is in. */
+const coverageNames = ({ NOT_FOR_AUTHORS = {}, UNPAGED_EXPORTS = [] }) => [
+  ...Object.keys(NOT_FOR_AUTHORS).map((specifier) => `${specifier} (whole entry point)`),
+  ...UNPAGED_EXPORTS.flatMap(({ specifier, names }) => names.map((name) => `${specifier} ${name}`)),
+];
+
+/** The names `after`'s page coverage lists hold that `before`'s did not. */
+export function grownCoverage(before, after) {
+  const had = new Set(coverageNames(before));
+  return coverageNames(after).filter((name) => !had.has(name));
 }

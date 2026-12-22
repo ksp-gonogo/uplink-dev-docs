@@ -101,6 +101,8 @@ jobs:
       - run: npm run build
         env:
           GONOGO_REPO: ${{ github.workspace }}/gonogo
+          # The tip before this push, which the shrink-only debt lists may not have grown since. Empty when no push reached the branch this channel is built from.
+          DEBT_BASE: ${{ github.event_name == 'push' && (matrix.channel == 'latest' || github.ref == 'refs/heads/rc') && github.event.before || '' }}
           DOCS_BASE: ${{ matrix.channel == 'rc' && '/uplink-dev-docs/rc/' || '/uplink-dev-docs/' }}
           # Live examples graded at once, sized to the runner's four cores.
           DEMO_PAGES: 4
