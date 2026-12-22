@@ -10,7 +10,7 @@ Two threads matter throughout. The **main thread** is the game's own, the only o
 
 <<< ../../example/mod/ExampleUplink.cs#declaration{cs}
 
-When the game loads, The Gonogo mod scans every assembly that references `Sitrep.Contract`, as the scaffold's project does, for a class carrying `SitrepUplinkAttribute`, and constructs it, so the class needs a public constructor with no parameters. The attribute's argument is the Uplink's id, the same id as in `uplink.json`.
+When the game loads, the Gonogo mod scans every assembly that references `Sitrep.Contract`, as the scaffold's project does, for a class carrying `SitrepUplinkAttribute`, and constructs it, so the class needs a public constructor with no parameters. The attribute's argument is the Uplink's id, the same id as in `uplink.json`.
 
 The class implements `ISitrepUplink`, which is three members: `Manifest`, `Register` and `Health`.
 

@@ -1,6 +1,6 @@
 /**
  * Proves the Guide's worked Uplink, `example/`, is what an author gets and
- * that it works, against the release candidate the site names.
+ * that it works, against the released version the site names.
  *
  * `example/` is `uplink-tools new example` as the published package writes
  * it, plus the files the Guide adds or changes on the way. So:
@@ -10,8 +10,10 @@
  *    which must differ (an entry that no longer differs is stale). A file in
  *    the example that `new` does not write must be in `ADDED`
  * 2. The scaffold's own checks run in it, as an author runs them:
- *    `npm ci`, `bake`, `codegen:check`, `typecheck`, `npm test` (which holds
- *    the generated page to the registrations) and `dotnet test mod-tests`
+ *    `npm ci`, `bake`, `codegen:check`, `typecheck`, `uplink-tools check`,
+ *    `npm test` (which holds the generated page to the registrations) and
+ *    `dotnet test mod-tests`. `check` leaves out the `bake` group, which
+ *    reads the hash of a released bundle, and nothing here runs `release`
  *
  * Before comparing, it compares a planted copy with one file changed, and
  * fails as BLIND unless that copy fails.
@@ -54,6 +56,7 @@ export const EDITED = {
 export const ADDED = {
   "client/src/reckoner.ts": "Writing a reckoner",
   "client/src/reckoner.test.ts": "Writing a reckoner: its tests",
+  "client/src/Heartbeat/example-heartbeat.declarations.g.ts": "uplink-tools check --fix --only declarations",
   "client/package-lock.json": "npm install",
   "README.md": "npm run page",
   "client/gonogo-uplink.json": "npm run page",
@@ -143,6 +146,7 @@ export function checkExample() {
     ["bake", "npx", ["uplink-tools", "bake"]],
     ["codegen:check", "npm", ["run", "codegen:check"]],
     ["typecheck", "npm", ["run", "typecheck"]],
+    ["uplink-tools check", "npx", ["uplink-tools", "check", "--skip", "bake"]],
     ["npm test", "npm", ["test"]],
     ["dotnet test mod-tests", "dotnet", ["test", "../mod-tests", "--nologo"]],
   ];

@@ -99,7 +99,7 @@ KSP/GameData/GonogoExampleUplink/Plugins/GonogoExampleUplink.dll
 KSP/GameData/GonogoExampleUplink/Plugins/GonogoExampleUplink.Contract.dll
 ```
 
-Never put it inside `GameData/Gonogo/`, and never add a copy of `Sitrep.Contract.dll`: the Gonogo mod provides it. Start the game and connect the app ([Start here](/guide/#what-else-you-need) says where to get both). With KSP on the same computer the app connects to `localhost` on port 8090 with nothing to set; for another computer, set its address in the app's **Settings**, **Connection** tab, **Telemetry stream** row ([Connecting the dashboard to KSP](https://github.com/ksp-gonogo/gonogo/blob/main/docs/KSP-SETUP.md#connecting-the-dashboard-to-ksp), in the Gonogo repository).
+Never put it inside `GameData/Gonogo/`, and never add a copy of `Sitrep.Contract.dll`: the Gonogo mod provides it. Start the game and connect the app ([Start here](/guide/#what-else-you-need) says where to get both). With KSP on the same computer the app connects to `localhost` on port 8090 with nothing to set; for another computer, set its address in the app's **Settings**, **Connection** tab, **Telemetry stream** row ([Checking it works](https://github.com/ksp-gonogo/gonogo/blob/main/docs/KSP-SETUP.md#checking-it-works), in the Gonogo repository).
 
 ## Checking it loaded
 
@@ -140,6 +140,6 @@ The netkan `new` writes, and so the copy `release` makes of it, has no `$kref`, 
 - [CKAN's guide to adding a mod](https://github.com/KSP-CKAN/CKAN/wiki/Adding-a-mod-to-the-CKAN)
 - [SpaceDock](https://spacedock.info/), which hosts a mod's zip and which CKAN can index from
 
-`uplink-tools` has no netkan check and this Guide names no local validator. The first check of the metadata is CKAN's own, when it is submitted.
+The last step of `release`, `uplink-tools package`, refuses a netkan whose `install` stanza names a path the zip does not hold. It checks nothing else in the file, so a wrong `$kref` or a misspelt identifier in `depends` is first found by CKAN's own check, when you submit it.
 
 Next: [uplink.json](/guide/uplink-json).

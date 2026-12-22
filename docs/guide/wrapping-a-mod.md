@@ -1,6 +1,6 @@
 # Wrapping a mod
 
-Most Uplinks exist to bring another mod's state into Gonogo, such as SCANsat's coverage or TestFlight's engine reliability. This page covers how a plugin reaches that mod, reads it safely, and says when it is missing, following the Uplinks in [gonogo-uplinks](https://github.com/ksp-gonogo/gonogo-uplinks/tree/addc1fa21877b9de1e60909f4ec572d3b51a86ef/uplinks), which wrap twelve mods between them.
+Most Uplinks exist to bring another mod's state into Gonogo, such as SCANsat's coverage or TestFlight's engine reliability. This page covers how a plugin reaches that mod, reads it safely, and says when it is missing, following the Uplinks in [gonogo-uplinks](https://github.com/ksp-gonogo/gonogo-uplinks/tree/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks).
 
 ## Two ways to reach the mod
 
@@ -10,7 +10,7 @@ Most Uplinks exist to bring another mod's state into Gonogo, such as SCANsat's c
 | When the mod is missing | The plugin loads, reports the mod missing, and publishes that | The plugin cannot work, so the netkan (the metadata CKAN installs the plugin from, `mod/<GameData name>.netkan`) makes the mod a dependency |
 | When the mod changes | A renamed member is found missing at load, and reported | A renamed member fails when it is called |
 | Licence | Yours | The mod's licence reaches your plugin, a combined work |
-| Used by | TestFlight, Kerbalism, Ferram Aerospace Research, RealFuels, RP-1, Principia, Action Groups Extended, RealAntennas | SCANsat, kOS, MechJeb, kerbcast |
+| Used by | TestFlight, Kerbalism, Ferram Aerospace Research, RealFuels, RP-1, Principia, Action Groups Extended, RealAntennas | SCANsat, kOS, MechJeb, kerbcast, Contract Configurator |
 
 Reflection is the default: it keeps your plugin loadable without the mod, and keeps the mod's licence off your work. A compile-time reference suits a mod whose API you call heavily and whose presence your Uplink cannot do without; gonogo-uplinks' SCANsat and MechJeb Uplinks are licensed GPL-3.0 because they link those mods.
 
@@ -28,7 +28,7 @@ A class holding everything the plugin reads from the mod, found once, when the g
 - **Resolve each type and member once**, with the binding flags and parameter types the mod actually declares. A member that does not resolve is a mod version you were not built against: record which, so the operator can be told
 - **Read only on the main thread.** The binder's reads run in the main-thread half of `AddSampledSource`, never on the Courier thread
 
-[TestFlightReflection.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/addc1fa21877b9de1e60909f4ec572d3b51a86ef/uplinks/testflight/mod/TestFlightReflection.cs) is a full binder for a real mod: about twenty members, each bound by its exact signature, with a list of what bound and what did not.
+[TestFlightReflection.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks/testflight/mod/TestFlightReflection.cs) is a full binder for a real mod: about twenty members, each bound by its exact signature, with a list of what bound and what did not.
 
 ## By a compile-time reference
 
@@ -43,7 +43,7 @@ Add the mod's DLL to `mod/<GameData name>.csproj` with `Private="false"`, so it 
 `KspGameData` is your KSP install's `GameData` folder, found from the same `KspRoot` that gives `KspManaged` ([The plugin class](/guide/plugin#calling-the-game)): `new --ksp`, `KSP_ROOT`, or `ksp.local.props`. The backslashes are MSBuild's, which accepts them on every platform. Then:
 
 - **Make the mod a dependency** in `mod/<GameData name>.netkan`'s `depends`, so CKAN never installs your Uplink without it. A mod reached by reflection is different: the plugin loads without it, so `depends` would stop players installing an Uplink that works. List it under `recommends`, which CKAN offers to install and lets the player decline, as gonogo-uplinks' RealAntennas and Action Groups Extended Uplinks do, or leave it out when CKAN does not index the mod, as Principia's does (a `recommends` CKAN cannot resolve is a dangling reference)
-- **Check the version you were given** before you use it. SCANsat's and MechJeb's Uplinks probe the mod's assembly in `Register` for every type and member they call and for a known-good version range, and go unavailable with the reason when the probe fails: [SCANsat's VersionGuard.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/addc1fa21877b9de1e60909f4ec572d3b51a86ef/uplinks/scansat/mod/VersionGuard.cs)
+- **Check the version you were given** before you use it. SCANsat's and MechJeb's Uplinks probe the mod's assembly in `Register` for every type and member they call and for a known-good version range, and go unavailable with the reason when the probe fails: [SCANsat's VersionGuard.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks/scansat/mod/VersionGuard.cs)
 
 A build server has no KSP install, so a plugin that references the game or a mod cannot build on a public CI runner; `new --workflows` says so in the workflow it writes.
 
@@ -88,7 +88,7 @@ Some of a mod's state is not the operator's (the person using the app) to see un
 
 In that snippet `unlocked` stands for however your plugin learns the state, such as a flag the main-thread read of the mod sets.
 
-`Evaluate` is handed the requirement and an `IGateArguments`, the arguments of the command being asked about (empty when a client asks only whether the command can be sent at all), and returns `GateVerdict.Pass()`, a refusal such as `GateVerdict.NotUnlocked` with the sentence the operator reads, or `GateVerdict.Unknown` when the state it needs has not been read. A kind a declaration names with no evaluator registered for it is a startup failure, checked once every Uplink has registered, so a gate cannot silently not exist. MechJeb's Uplink locks its autopilot commands by MechJeb's own unlock check, in [MechJebUnlockGate.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/addc1fa21877b9de1e60909f4ec572d3b51a86ef/uplinks/mechjeb/mod/MechJebUnlockGate.cs).
+`Evaluate` is handed the requirement and an `IGateArguments`, the arguments of the command being asked about (empty when a client asks only whether the command can be sent at all), and returns `GateVerdict.Pass()`, a refusal such as `GateVerdict.NotUnlocked` with the sentence the operator reads, or `GateVerdict.Unknown` when the state it needs has not been read. A kind a declaration names with no evaluator registered for it is a startup failure, checked once every Uplink has registered, so a gate cannot silently not exist. MechJeb's Uplink locks its autopilot commands by MechJeb's own unlock check, in [MechJebUnlockGate.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks/mechjeb/mod/MechJebUnlockGate.cs).
 
 ## Testing without the mod
 
@@ -111,6 +111,6 @@ Keep every line that names a KSP or mod type in its own file, and leave that fil
 ## What this page cannot show
 
 - **A wrapped mod running.** Every example here compiles against the contract alone; none runs against a mod, because an example that did would need KSP and that mod to compile. The linked gonogo-uplinks sources are the worked examples that do
-- **Patching a mod with Harmony** to read a value at the moment it is written. Kerbalism's and kOS's Uplinks do it, against KSP and the mod; a snippet would need both to compile
+- **Patching a mod with Harmony** to read a value at the moment it is written. Kerbalism's Uplink does it in [KerbalismScienceHook.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks/kerbalism/mod/KerbalismScienceHook.cs) and Contract Configurator's in [ContractConfiguratorHooks.cs](https://github.com/ksp-gonogo/gonogo-uplinks/blob/0f761cc4d7dae1ad12025d60fe33a6279aebe58f/uplinks/contractconfigurator/mod/ContractConfiguratorHooks.cs), against KSP and the mod; a snippet would need both to compile
 
 Next: [A widget](/guide/client-widget).
