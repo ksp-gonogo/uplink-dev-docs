@@ -1,7 +1,7 @@
 {
-  "gonogo": "02f9a733bd43fd906cecd684225741f30fada180",
+  "gonogo": "14d628717644a603c4b934d6ac434c6e3498e4bf",
   "published": {
-    "version": "1.1.0-rc.64",
+    "version": "1.1.0-rc.66",
     "npmTag": "rc",
     "name": "release candidate"
   },

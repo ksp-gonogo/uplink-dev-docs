@@ -26,12 +26,12 @@
     "docs:check": "uplink-tools docs --check"
   },
   "dependencies": {
-    "@ksp-gonogo/ui-kit": "1.1.0-rc.64",
+    "@ksp-gonogo/ui-kit": "1.1.0-rc.66",
     "styled-components": "^6.0.0"
   },
   "devDependencies": {
-    "@ksp-gonogo/sitrep-sdk": "1.1.0-rc.64",
-    "@ksp-gonogo/uplink-tools": "1.1.0-rc.64",
+    "@ksp-gonogo/sitrep-sdk": "1.1.0-rc.66",
+    "@ksp-gonogo/uplink-tools": "1.1.0-rc.66",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^18.3.28",
