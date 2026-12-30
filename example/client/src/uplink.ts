@@ -15,8 +15,8 @@ export const EXAMPLE = defineUplinkClient({
   version: UPLINK_VERSION,
   name: "Example",
   description:
-    "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a forward model that carries the count between samples.",
-  // What the contract slice declares about its values: how each relates in time, the names a picker lists them under, and any value a model of yours carries forward.
+    "The Uplink the Gonogo Uplink Guide builds: a heartbeat it publishes, a command that starts its count again, and a model that adds the electric charge a part draws to the prediction of a flight.",
+  // What the contract slice declares about its values: how each relates in time, and the names a picker lists them under.
   tags: GENERATED_CONTRACT_TAGS,
 });
 // #endregion client

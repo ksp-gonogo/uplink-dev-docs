@@ -17,8 +17,10 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"
@@ -200,6 +202,5 @@ export const GENERATED_CONTRACT_TAGS = {
     "example.heartbeat": "Example heartbeat",
   },
   reckonable: [
-    { topic: "example.heartbeat", field: "ticks", basis: "rate-integration", inputs: [ { topic: "", path: "ut" } ] },
   ],
 } as const;

@@ -82,4 +82,4 @@ A core command that stages, jettisons, spends or ends something, such as `vessel
 
 A resolved send means the plugin ran the handler, not that the game is now in the state you asked for. Read the state back off its Topic, as the heartbeat's count shows the reset.
 
-Next: [Writing a reckoner](/guide/reckoners).
+Next: [Adding a prediction model](/guide/reckoners).

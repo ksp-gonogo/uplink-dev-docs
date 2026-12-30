@@ -1,78 +1,111 @@
-# Writing a reckoner
+# Adding a prediction model
 
-A reckoner is a forward model for one Topic: given the samples that have arrived, it says what the value is now. This page covers when an Uplink wants one, and builds one for the heartbeat in a new file, `client/src/reckoner.ts`.
+Gonogo predicts a craft's flight: what it will have left, when it runs out and where it will be, in live flight and in Planning, the part of the app that plans a flight. A **prediction model** tells it what a mod does to the craft, such as a part that draws electric charge. This page covers when an Uplink wants one, and builds one in a new file, `client/src/prediction.ts`.
 
 ## When you want one
 
-Every sample a plugin publishes is true at the game time it was taken, and reaches the operator later: at the next sample, or after the signal delay for a craft far from home. Between samples the widget shows the last value received, which is older than it looks.
+Write one when the mod you wrap changes how a craft flies or what it uses up: parts that draw or make a resource, life support, engines that can light a set number of times. Without it the prediction runs as if the mod were not there.
 
-A reckoner fills that gap for a value that moves predictably, such as a clock, a count at a steady rate, or a craft coasting on an orbit. The widget then shows what the model says the value is now, marked as modelled, beside what was last received. [Reckoning](/reference/concepts/reckoning) defines the idea in full.
+The model describes the craft as plain data, such as "this part draws half a unit of electric charge a second", and the prediction does the arithmetic. An Uplink never carries a value forward by its own maths: every modelled figure in the app comes from the one prediction, so two widgets can never disagree about the same craft. [Reckoning](/reference/concepts/reckoning) defines how a modelled figure is told apart from a received one.
 
-Do not write one for a value that changes on its own terms, such as a switch the player flips or a reading from another mod's simulation: a model that guesses is worse than an honest "as last received". When a model cannot be sure, it declines and says why, and the widget shows only what was received.
-
-## Marking the value in the contract
-
-A model can be registered only for a value your contract slice marks as one a model may carry forward, and the app refuses a registration for a value nothing marks. Mark it in `ExamplePayloads.cs`, on the property the model carries, with `SitrepReckonableAttribute`. Its first argument names the kind of model (`ReckoningBases.RateIntegration` here: a rate multiplied by elapsed time), and the entries after it name the other inputs the model needs besides the value itself: a property of the same payload (`"ut"`, the game time the sample was true at), or `@<topic id>` for another Topic's whole payload and `@<topic id>#<path>` for one field of it. The build rejects a name that matches no property or Topic, so a misspelt input fails before the client does. The count advances by its rate against the sample's own `ut`:
-
-```cs
-[SitrepUnit(Units.Count)]
-[SitrepReckonable(ReckoningBases.RateIntegration, "ut")]
-public double? Ticks { get; set; }
-```
-
-The channel declaration in `ExampleUplink.cs` says `Kind = SampleKind.Continuous`, because the count moves between samples. A value that stands until the next sample replaces it is `Discrete`, and has nothing to carry forward. Run `npm run codegen`, and pass `GENERATED_CONTRACT_TAGS` to `defineUplinkClient` as `src/uplink.ts` does, so the client knows which values are marked.
+You need none for a value that is only shown as it was received, which is what the heartbeat's widget does. It draws the last count received, and marks it held when samples stop arriving.
 
 ## The model
 
-The first half of `client/src/reckoner.ts`:
+The first part of `client/src/prediction.ts` in the finished example. The example wraps no mod, so it has no such part: `exampleBeacon` stands for a part that a mod you wrap adds.
 
-<<< ../../example/client/src/reckoner.ts#reckon
+<<< ../../example/client/src/prediction.ts#model
 
-`reckonTicks` is the model. It is a plain function of the latest sample (`point`), the window of recent samples, oldest first and ending with that same sample (`history`) and the game time the model is asked to reach (`reckonUt`), so it can be tested without the app. It returns either a [`TopicModel`](/reference/client/reckoners#TopicModel) or `{ declined }` with a [`ReckoningDecline`](/reference/client/reckoners#ReckoningDecline). The helpers in it come from the SDK: `value(unit, number)` makes a quantity from a unit id such as `"ut"` (a game time) or `"count"`, the ids the contract slice names with `Units.UniversalTime` and `Units.Count` ([Units and values](/reference/client/units-and-values)), and `.magnitude` reads the number back out of one:
+A `PredictionModelDefinition` has these fields:
 
-- **`modelled`** lists the parts of the payload the model moves, each a path into the payload and a [`ReckoningBasis`](/reference/client/reckoners#ReckoningBasis) naming the kind of model (`"rate-integration"` here: a rate, carried forward. The others are `"combination"` for arithmetic over several readings, `"kepler-propagation"` for an orbit carried forward under gravity, `"linear-dead-reckoning"` for a position carried at its last velocity and `"powered-integration"` for a craft under thrust). A path of `""` means the whole payload, which is what an Uplink's own model moves
-- **`reckon(viewUt)`** returns the payload as the model says it is at `viewUt`. It must be pure, the same inputs always giving the same result, because the app runs it for every frame that reads the Topic
-- **A decline** names its reason, one of those `ReckoningDecline` lists: `"insufficient-history"` for too few samples to take a rate from, `"model-inapplicable"` when the model does not fit this sample, as after a reset, and `"beyond-horizon"` when the sample is too old to carry this far. The others are set by the app, not by your model: `"input-absent"` when a Topic named in `deps` has not arrived, `"under-physics"` when the game's full physics is moving the craft, as under thrust, so a closed-form model does not apply, `"contested"` when two Uplinks registered a model for one Topic, and `"frame-unavailable"` when the frame a figure was asked for cannot be built yet, such as a body not yet received. A decline's `resolvesByWaiting` says whether the figure comes back by itself
+- **`id`** is unique across every Uplink, so start it with your Uplink's id
+- **`owner`** is the handle `defineUplinkClient` returned. It names your Uplink where the operator sees the model, such as beside a gap
+- **`deps`** lists the Topics `build` reads: any core Topic, and your own Uplink's
+- **`requires`**, not used here, is the id of a [Domain](/reference/concepts/domain-and-seat). `build` is then called only once that Domain's `<domain>.available` Topic has said `true`, which suits a model that means nothing without its mod ([Wrapping a mod](/guide/wrapping-a-mod#declaring-id-available))
+- **`build`** returns the model for the craft as it stands
 
-Keep `reckonTicks` cheap. The work belongs in the `reckon` it returns, which runs only when a widget reads the value.
+`build` is called again whenever one of the Topics changes, with the newest payload of each, or `undefined` for one that has not arrived. It returns directly, not through a promise, and what it returns is plain data with no functions in it. It answers in one of three ways:
+
+- **A model** with what the craft's parts do
+- **A model holding only a gap** when the Topics it needs are not there. A gap is a sentence the prediction lists for the operator, such as "The charge beacons draw is not predicted", so they know the figure leaves something out
+- **`null`** when it has nothing to add, as for a craft with no beacon. Never return `null` for a Topic that has not arrived: it says the mod does nothing to this craft
+
+The example reads `editor.parts` in the vehicle editor and `vessel.parts` in flight, and uses `spaceCenter.scene` to tell which, so the same model serves both.
+
+## What a model can hold
+
+Every part of a `PredictionModel` but its `id` is optional:
+
+- **`resources`** is what each part draws or makes: a `partId`, the `resource` by the game's own name for it, and `perSecond`, negative for a draw and positive for what it makes. `when` limits it to part of the flight and is an object with a `kind`, such as `{ kind: "sunlit" }`. The other kinds are `"steering"`, `"on-rails"`, `"off-rails"`, `"always"`, `"engine-lit"` (with the engine's `partId`), `"below-altitude"` (with `altitude` and `body`) and `"plan-step"` (with `stepKind`). Without `when` the rate runs all the time
+- **`processes`** are recipes with `inputs` and `outputs`, such as a fuel cell or a crew member's need for food. One runs only as fast as its inputs and the room for its outputs allow
+- **`stores`** are amounts no part of the craft carries, such as an experiment's data, with a `capacity` and a starting `amount`
+- **`engines`** limit when an engine can light, such as `ignitions`, the number of times it can
+- **`conditions`** say what running out costs: while the craft holds `atOrBelow` units of a resource, each of `effects` holds, such as `"no-control"`. `mark` is what the Timeline shows where it begins, and `restoredMark` where it ends
+- **`gaps`** are what the model knows it leaves out
+- **`replaces`** names the ids of other models this one stands in for, and `settles` the ids of other models' gaps this one answers
+- **`bounds`** holds the model twice, as `least` and `most`, for a figure known only within limits. The prediction then gives each result as a range
+
+The `PredictionModel` type lists the rest, among them `switches` for devices that are on or off and `gates` for where a rate may run.
 
 ## Registering it
 
-The second half of the file:
+The last lines of the file:
 
-<<< ../../example/client/src/reckoner.ts#register
+<<< ../../example/client/src/prediction.ts#register
 
-`UplinkClientHandle.registerReckoner` takes the Topic and a [`ReckonerDefinition`](/reference/client/reckoners#ReckonerDefinition), whose own `reckon` the app calls with the sample, the resolved `deps` and a `ReckonerFrame`, and which answers with a `ReckonerAnswer`; here it passes the frame's `history` and `reckonUt` on to `reckonTicks`.
+`registerPredictionModel` adds the model to the prediction. A second model with the same id throws. Then add `import "./prediction.js";` to `src/index.ts`, so the registration runs when the client loads ([A widget](/guide/client-widget#the-entry)).
 
-In the snippet's `window`, `maxSamples: 30` keeps at most thirty samples of the Topic and `minSamples: 2` is the fewest the model can work with (a rate needs two points). `_deps` is the second parameter of `reckon`, where the app passes the resolved `deps`; it is unused here because the model lists none.
+## Answering a Topic's field
 
-- **`deps`** lists other Topics the model reads, resolved before `reckon` runs. When one has not arrived, the app does not call `reckon` and the reading declines with `"input-absent"`. The heartbeat's model reads only its own Topic, so it lists none
-- **`window`** is a `ReckonerWindow`: how far back to keep samples of the Topic itself, in game seconds (`spanUt`), how many at most, and the fewest the model can work with. With fewer than `minSamples`, the reading declines with `"insufficient-history"` and `reckon` is not called. Without a window the model gets the latest sample alone
+A model can also give a Topic's field its modelled value, for a figure your mod publishes and the model predicts. List it in the definition's `publishes`, one entry per field:
 
-Then add `import "./reckoner.js";` to `src/index.ts`, so the registration runs when the client loads ([A widget](/guide/client-widget#the-entry)).
+- **`topic`** and **`field`** name the field
+- **`store`** is the resource name of the store in the model whose amount is the answer, and **`unit`** the unit it is in
+- **`entryKey`**, for a Topic whose payload is a list, names the field that tells its entries apart. `store` is then a function from that field's value to a resource name
+- **`within`** reaches a list inside each entry
+- **`notKnown`** returns the sentence shown when the prediction holds no such store
 
-Register a model only for a Topic your Uplink publishes. When two Uplinks register one for the same Topic, neither is used, and the reading declines with `"contested"`.
+One producer answers each field. Registering throws when another model already publishes the field, or when it is one the prediction answers itself.
 
-## Reading it
+## Reading a modelled value
 
-In the widget:
+A widget needs nothing from your model to show what the prediction says. The reading it already has carries it, as `reckoning`:
 
-<<< ../../example/client/src/Heartbeat/index.tsx#reckoning
+- **`"available"`** has the modelled `value`, the whole payload. On a reading of a single field it is `modelled` instead, that field's value
+- **`"declined"`** has the reason there is none, a `ReckoningDecline`
+- **`"none"`** says that nothing models this Topic
 
-`reckoning.status` is `"available"` with the modelled `value`, `"declined"` with the reason, or `"none"` when no model is registered. The widget hands the modelled count to `ModelledAlongside`, which draws it with the modelled mark beside the count received, and only where the two differ at the precision drawn. Never draw a modelled value in place of the received one without the modelled mark: a plain `Unit` given the model's number would pass it off as observed. `ModelledAlongside` draws both with the mark, and `Unit` with its `reckoned` prop draws the model's figure, which it always marks as modelled.
+Here is the active vessel's altitude as last received, with the modelled altitude beside it. It is a component for a file of its own under `client/src/`, to render inside a widget that lists `vessel.flight` in its `channels`:
+
+<<< ../../reference/examples/guide/ModelledAltitude.tsx
+
+`ModelledAlongside` draws the modelled figure with its mark, and only where the two differ at the precision drawn. Never draw a modelled value without that mark: a plain `Unit` given the model's number would pass it off as observed.
+
+Each modelled figure also names its `ReckoningBasis`, how it was worked out:
+
+| Basis | How the figure is worked out |
+| --- | --- |
+| `"live-run"` | read off a simulation of the craft flown forward from its latest readings, with its controls held as they are and commands already sent applied when they arrive |
+| `"kepler-propagation"` | an orbit carried forward under gravity |
+| `"linear-dead-reckoning"` | a position carried at its last velocity |
+| `"powered-integration"` | a craft under thrust, carried under gravity and its last observed thrust |
+| `"rate-integration"` | an amount carried at its last observed rate of change |
+| `"combination"` | arithmetic over several readings at one time |
+
+## What `check` refuses
+
+`npx uplink-tools check` reports `reckoning/prediction-only` as an error for a value the client carries forward itself: a rate multiplied by elapsed time, an amount divided by a rate, a call to `registerReckoner`. Move that arithmetic into a prediction model, or draw the value as it was received.
+
+`prediction.ts` and the files it imports are not read by this rule, since they describe the model.
+
+For arithmetic that is not a forecast of the craft, such as moving a clock, list it in `client/reckoning.ledger.json`. Each of its `entries` has the `detector`, `file` and `symbol` the finding names, a `kind` (`"clock"`, `"what-if"` or `"reckoning"`) and a `note` saying why it is there.
 
 ## Testing it
 
-The test's `sample` helper builds a `TimelinePoint`. The model reads only `validAt`, the moment the sample was true at, and `payload`, so `meta` and `epoch` are filled with empty values and the object is cast to the type.
+`build` is a plain function, so call it with the Topics it would be given, a case for each answer. `wrapTopicPayload` gives a payload's figures their units, as they have in the app. In `client/src/prediction.test.ts`:
 
-`reckonTicks` is a plain function, so test it directly, a case per answer, in `client/src/reckoner.test.ts`:
+<<< ../../example/client/src/prediction.test.ts
 
-<<< ../../example/client/src/reckoner.test.ts
-
-And test the widget with the model running, through a stream fixture: two samples ten seconds apart, the clock pinned five seconds after the second, and the widget drawing the count received beside the count the model carried there. From `client/src/Heartbeat/index.test.tsx`:
-
-<<< ../../example/client/src/Heartbeat/index.test.tsx#reckoned
-
-The `ut` in a payload and the `validAt` beside it name the same game time, the moment the sample was true at, so give them one value, as the test above does. `setupStreamFixture` (from `@ksp-gonogo/sitrep-sdk/testing`, the SDK's test helpers, which are part of the package you already installed) runs the app's own telemetry pipeline over a transport the test feeds by hand, so the reckoner is asked exactly as it is in the app. Its `pinnedUt` option fixes the game time the operator's screen is at, `stream.emit` sends a sample as the plugin would, and `stream.store.beginFrame()` makes the pipeline process what arrived, so React and the pipeline both settle before an assertion. [Testing](/guide/testing) covers fixtures.
+`registerPredictionModel` keeps its models for as long as a test file runs. A test that registers its own calls `clearPredictionModels()` first, to start with none.
 
 Next: [Extensions](/guide/extensions).

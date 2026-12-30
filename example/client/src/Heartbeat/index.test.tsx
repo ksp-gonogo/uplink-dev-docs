@@ -1,4 +1,4 @@
-// #region reckoned
+// #region received
 import { render, screen, setupStreamFixture } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
@@ -12,8 +12,8 @@ describe("HeartbeatWidget", () => {
     expect(screen.getByText(/waiting for the example uplink/i)).toBeVisible();
   });
 
-  it("draws the modelled count beside the one received", async () => {
-    const stream = setupStreamFixture({ pinnedUt: 115 });
+  it("draws the count it received", async () => {
+    const stream = setupStreamFixture({ pinnedUt: 110 });
     render(
       <stream.Provider>
         <HeartbeatWidget />
@@ -21,17 +21,14 @@ describe("HeartbeatWidget", () => {
     );
 
     await act(async () => {
-      stream.emit("example.heartbeat", { ut: 100, ticks: 10 }, { validAt: 100 });
       stream.emit("example.heartbeat", { ut: 110, ticks: 20 }, { validAt: 110 });
       stream.store.beginFrame();
     });
 
-    const ticks = await screen.findByText(/Ticks/);
-    expect(ticks).toHaveTextContent("20");
-    expect(ticks).toHaveTextContent("25");
+    expect(await screen.findByText(/Ticks/)).toHaveTextContent("20");
   });
 });
-// #endregion reckoned
+// #endregion received
 
 // #region held
 import { stopArriving } from "@ksp-gonogo/sitrep-sdk/testing";

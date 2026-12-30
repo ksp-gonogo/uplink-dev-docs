@@ -8,7 +8,7 @@ The client is a package the Gonogo app loads into its own page, so a widget is a
 
 <<< ../../example/client/src/uplink.ts#client
 
-`defineUplinkClient` declares the client and returns its handle, an `UplinkClientHandle`. Its `id` must equal the plugin's, and its `version` the version in `package.json`; after you change either by hand, run `npm run page`, which writes `gonogo-uplink.json` from them; `uplink-tools version` stamps a release's version and runs it ([A new version](/guide/release#a-new-version)). Every registration names the handle as its `owner`, so the app knows which Uplink a widget belongs to, and the handle registers what only an Uplink has, such as a [reckoner](/guide/reckoners). The `description` opens the Uplink's generated page ([Documenting your Uplink](/guide/documenting)). `GENERATED_CONTRACT_TAGS`, which `tags` takes, is written by `codegen` into `src/__generated__/units.ts`: it records what the contract slice says about each of your Topics' values, namely whether the value moves between samples or stands until the next one, and which values a reckoner of yours may carry forward ([Writing a reckoner](/guide/reckoners#marking-the-value-in-the-contract)). Pass it on unchanged and run `npm run codegen` after changing the slice.
+`defineUplinkClient` declares the client and returns its handle, an `UplinkClientHandle`. Its `id` must equal the plugin's, and its `version` the version in `package.json`; after you change either by hand, run `npm run page`, which writes `gonogo-uplink.json` from them; `uplink-tools version` stamps a release's version and runs it ([A new version](/guide/release#a-new-version)). Every registration names the handle as its `owner`, so the app knows which Uplink a widget belongs to, and a [prediction model](/guide/reckoners) names it the same way. The `description` opens the Uplink's generated page ([Documenting your Uplink](/guide/documenting)). `GENERATED_CONTRACT_TAGS`, which `tags` takes, is written by `codegen` into `src/__generated__/units.ts`: it records what the contract slice says about each of your Topics' values, such as the name an operator reads for each one ([Publishing a Topic](/guide/topics#naming-the-topic-and-its-fields)). Pass it on unchanged and run `npm run codegen` after changing the slice.
 
 ## The entry
 
@@ -16,7 +16,7 @@ The client is a package the Gonogo app loads into its own page, so a widget is a
 
 <<< ../../example/client/src/index.ts
 
-`src/index.ts` is what the bundle starts from, and the app runs it once when it loads the client. Registering happens as a module loads, so the entry imports every file that registers something; a file nothing imports never registers. The scaffold's entry imports `topics.js` and `Heartbeat/index.js`; it has no `import "./reckoner.js";` line, because `new` writes no `reckoner.ts`. That line in the snippet is added on [Writing a reckoner](/guide/reckoners), so leave it out until then.
+`src/index.ts` is what the bundle starts from, and the app runs it once when it loads the client. Registering happens as a module loads, so the entry imports every file that registers something; a file nothing imports never registers. The scaffold's entry imports `topics.js` and `Heartbeat/index.js`; it has no `import "./prediction.js";` line, because `new` writes no `prediction.ts`. That line in the snippet is added on [Adding a prediction model](/guide/reckoners), so leave it out until then.
 
 ## Typing the Topics {#the-topics-typed}
 
@@ -55,15 +55,15 @@ The widget itself, `client/src/Heartbeat/index.tsx`:
 
 <<< ../../example/client/src/Heartbeat/index.tsx#widget
 
-This is the finished widget. The one `new` writes is the same less three things the later pages add: the `useCommand` line, the `resetButton` and `panelAside` ([Sending a command](/guide/client-commands)); the `reckoning` lines and `ModelledAlongside` ([Writing a reckoner](/guide/reckoners)); and the two sentences of its doc comment and description that mention them.
+This is the finished widget. The one `new` writes is the same less what [Sending a command](/guide/client-commands) adds: the `useCommand` line, the `resetButton`, the `panelAside`, and the sentence about the reset in its doc comment and in its description.
 
 `useTelemetry` returns the Topic's `TopicReading`: its latest value together with how current that value is. Every core Topic you can read this way is listed in [`TopicPayloadMap`](/reference/client/reading-telemetry#TopicPayloadMap), such as `vessel.identity` and `vessel.crew` below; the entry for a Topic is its payload type, which lists its fields, and your editor shows them as you type the Topic's id. `state` is one of:
 
 <!--@include: @/.vitepress/includes/reading-states.md-->
 
-A `held` reading also carries a `grade` saying why it is held, one of the [`HeldGrade`](/reference/client/reading-telemetry#HeldGrade) values. A reading with a `reckoning` carries a model's answer beside the received value, drawn by `ModelledAlongside` ([Writing a reckoner](/guide/reckoners)).
+A `held` reading also carries a `grade` saying why it is held, one of the [`HeldGrade`](/reference/client/reading-telemetry#HeldGrade) values. A reading with a `reckoning` carries what the app's prediction says beside the received value, drawn by `ModelledAlongside` ([Reading a modelled value](/guide/reckoners#reading-a-modelled-value)).
 
-The widget `new` writes draws the values while the reading is observed or [held](/reference/concepts/held), and says which of the other three it is otherwise, never a zero: a value you have not received is not a value of zero, and the two mean opposite things to an operator. The example adds the modelled count and the reset button to it.
+The widget `new` writes draws the values while the reading is observed or [held](/reference/concepts/held), and says which of the other three it is otherwise, never a zero: a value you have not received is not a value of zero, and the two mean opposite things to an operator. The example adds the reset button to it.
 
 Each payload field is also on the reading as a `Reading` of its own, `heartbeat.ticks` beside `heartbeat.value.ticks`. Hand that to `Unit`, never the bare value: the field reading carries its own state, so `Unit` draws a held value with the held mark, and the **null token** (the dash [`NULL_DISPLAY`](/reference/ui-kit/Unit#NULL_DISPLAY) holds, drawn where there is no value and never a zero) when there is none.
 
@@ -73,7 +73,7 @@ The same goes for a list. An array field is read by index, so each item's fields
 
 Each item type needs its units registered, which `src/topics.ts` already does for every wire type ([Publishing a Topic](/guide/topics#generating-the-client-s-types)).
 
-In the heartbeat, `ModelledAlongside` and the `reckoning` lines draw this Uplink's model beside the count received ([Writing a reckoner](/guide/reckoners)), and the reset button is [Sending a command](/guide/client-commands).
+The heartbeat's reset button is covered in [Sending a command](/guide/client-commands).
 
 ## A text field
 

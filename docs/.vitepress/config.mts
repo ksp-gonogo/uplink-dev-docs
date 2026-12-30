@@ -90,7 +90,7 @@ export default defineConfig({
           items: [
             { text: "A widget", link: "/guide/client-widget" },
             { text: "Sending a command", link: "/guide/client-commands" },
-            { text: "Writing a reckoner", link: "/guide/reckoners" },
+            { text: "Adding a prediction model", link: "/guide/reckoners" },
             { text: "Extensions", link: "/guide/extensions" },
             { text: "Writing a processor", link: "/guide/processors" },
             { text: "See your Uplink in the app", link: "/guide/dev-loop" },
