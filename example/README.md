@@ -43,7 +43,7 @@ How many samples the Example Uplink has published, and the game time of the late
 | --- | --- |
 | Uplink id | `example` |
 | Version | `0.0.0-development` |
-| Built against | contract 52.29, extension API 8.0.0 |
+| Built against | contract 52.30, extension API 8.1.0 |
 
 </details>
 

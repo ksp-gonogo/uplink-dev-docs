@@ -9,10 +9,10 @@
   "repo": "https://github.com/ksp-gonogo/uplink-dev-docs",
   "version": "0.0.0-development",
   "minAppVersion": "0.0.0",
-  "apiVersion": "8.0.0",
+  "apiVersion": "8.1.0",
   "contractMajor": 52,
-  "contractMinor": 29,
+  "contractMinor": 30,
   "bundleUrl": "example/example.client.js",
   "integrity": "",
-  "sdkVersion": "1.1.0"
+  "sdkVersion": "1.2.0"
 }
