@@ -81,6 +81,23 @@
   }
 }
 
+/* The mark on a deprecated member's row. */
+.vp-doc .deprecated-mark {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--vp-badge-warning-bg);
+  color: var(--vp-badge-warning-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A deprecated entry's heading carries the mark for the page outline; the box below it says it on the page. */
+.vp-doc :is(h2, h3, h4, h5, h6) .deprecated-mark {
+  display: none;
+}
+
 /* A fact table, such as a widget page's header, has nothing to say in its header row. */
 .vp-doc table:has(thead th:empty:first-child + th:empty:last-child) thead {
   display: none;

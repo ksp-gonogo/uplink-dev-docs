@@ -14,7 +14,8 @@ import { dirname, relative, resolve } from "node:path";
 import { ReflectionKind } from "typedoc";
 import { PAGES } from "../../reference/pages.mjs";
 import { cliPageMd } from "./cli.mjs";
-import { contractCategory, contractCategoryDescription, contractConstantsMd, contractEnumValuesMd, contractMd, contractSummary, isContractType, runXmldocmd } from "./csharp.mjs";
+import { contractCategory, contractCategoryDescription, contractConstantsMd, contractDeprecations, contractEnumValuesMd, contractMd, contractSummary, isContractType, runXmldocmd } from "./csharp.mjs";
+import { deprecatedBox, headingMd, ROW_MARK } from "./deprecation.mjs";
 import { commandListMd, declarationFieldsMd, packageIndexMd, readingStatesMd, referenceIndexMd, SECTIONS, sectionOf, topicListMd, topicsPageMd } from "./indexes.mjs";
 import { installArtifacts } from "./install.mjs";
 import { DOCS, GENERATED_HASHES, hashOf, PLANTED_DEMO_FILE, PLANTED_DEMOS, PUBLISHED, ROOT, storybookRoot } from "./paths.mjs";
@@ -22,14 +23,16 @@ import { AMBIGUOUS_SYMBOLS } from "../ambiguous-symbols.mjs";
 import { blindToExports, blindToWidgets, entryPointsOf, exportFaults, ownExports, unpagedExports, widgetFaults } from "../page-coverage.mjs";
 import { NOT_FOR_AUTHORS, UNPAGED_EXPORTS, UNPAGED_WIDGETS } from "../page-coverage-debt.mjs";
 import { linkDebtFaults } from "../debt-ratchet.mjs";
+import { LIVE_USES_OF_DEPRECATED } from "../deprecated-use-debt.mjs";
 import { UNRESOLVED_LINK_DEBT } from "../symbol-link-debt.mjs";
 import { anchorOf, assertModulesStateNoRecordFacts, loadWidgetRecords, recordOf, widgetHeaderMd } from "./widgets.mjs";
 import { AMBIGUOUS_TERMS, CONCEPT_TERMS, termsOf } from "../concept-terms.mjs";
-import { CSHARP_SYMBOL_INDEX, GUIDE_LINK_LIST, MEMBER_ANCHORS, pageOf, SYMBOL_INDEX } from "../symbol-links.mjs";
+import { CSHARP_SYMBOL_INDEX, DEPRECATED_LIST, GUIDE_LINK_LIST, MEMBER_ANCHORS, pageOf, SYMBOL_INDEX } from "../symbol-links.mjs";
 import {
   categoryDescriptionMd,
   categoryMembers,
   conceptsOf,
+  deprecationOf,
   GUIDE_LINKS,
   setConceptPages,
   cellSafe,
@@ -387,12 +390,18 @@ function categoryPage(page, project, index) {
   const props = new Set(members.flatMap((m) => propsListOf(m, project)));
   const rest = readingOrder(members, lead).slice(1).filter((m) => !props.has(m));
   const leadIsTitle = page.title === lead.name;
+  const leadGone = deprecationOf(lead, index);
+  const all = [lead, ...rest].map((m) => deprecationOf(m, index));
+  // A page whose every entry is deprecated says so under its title; a lead the page is named for is under its title already.
+  const wholly = all.every((text) => text !== null);
+  const texts = wholly ? [...new Set(all)] : leadIsTitle && leadGone !== null ? [leadGone] : [];
   return [
     `# ${page.title}`,
+    texts.length > 0 ? deprecatedBox(texts.join("\n\n")) : "",
     categoryDescriptionMd(project, page.category, index),
     `${code(specifierOf(page))} · ${versionOf(page.package)}`,
     examplesMd(page),
-    symbolMd(lead, project, index, { title: !leadIsTitle, level: 2 }),
+    symbolMd(lead, project, index, { title: !leadIsTitle, level: 2, box: !(leadIsTitle && texts.length === 1) }),
     ...groupedMd(rest, project, index),
   ];
 }
@@ -551,9 +560,11 @@ function widgetPage(page, record, sdk, kit, index) {
   const cell = (text) => text.trim().replace(/\n+/g, " ").replace(/\|/g, "\\|");
   // A standard slot's doc comment names its id with a placeholder, written here as this widget's own.
   const docOf = (point) => partsMd(point.doc?.summary, index).replace(/<widget-id>|&lt;widget-id&gt;/g, record.id);
+  const goneOf = (point) => (point.doc ? deprecationOf({ comment: point.doc, kind: ReflectionKind.Property }, index) : null);
   const rows = points.map((p) => {
     const shape = noProps(p.type) ? "none" : cellSafe(typeMd(p.type, index));
-    return `| [${code(p.id)}](#${anchorOf(p.id)}) | ${p.kind} | ${p.standard ? "yes" : ""} | ${shape} | ${cell(docOf(p))} |`;
+    const mark = goneOf(p) === null ? "" : `${ROW_MARK} `;
+    return `| [${code(p.id)}](#${anchorOf(p.id)}) | ${p.kind} | ${p.standard ? "yes" : ""} | ${shape} | ${mark}${cell(docOf(p))} |`;
   });
   const stories = storiesOf(page);
   const stateMd = (story) => {
@@ -583,7 +594,8 @@ function widgetPage(page, record, sdk, kit, index) {
   ];
   const shown = new Set();
   for (const point of points) {
-    out.push(`### ${code(point.id)} {#${anchorOf(point.id)}}`, docOf(point).trim(), howToMd(point, index));
+    const gone = goneOf(point);
+    out.push(headingMd(3, code(point.id), anchorOf(point.id), gone !== null), gone === null ? "" : deprecatedBox(gone), docOf(point).trim(), howToMd(point, index));
     const { file } = extensionOf(page, point.id);
     if (file) {
       const label = `The ${record.name} widget with ${file.split("/").pop()} filling ${point.id}`;
@@ -625,12 +637,15 @@ function contractPage(page, index) {
     }),
   );
   const types = contractTypes(page);
-  const body = contractMd(types, includes, index);
   // The title stands for the lead type, which the page's own links point at, so it carries that type's anchor.
   const anchor = page.lead ?? (types.includes(page.title) ? page.title : undefined);
   const title = anchor ? `# ${page.title} {#${anchor}}` : `# ${page.title}`;
+  const gone = contractDeprecations(index);
+  const wholly = types.every((type) => gone.has(type));
+  const texts = wholly ? [...new Set(types.map((type) => gone.get(type)))] : gone.has(types[0]) ? [gone.get(types[0])] : [];
+  const body = contractMd(types, includes, index, { leadBox: texts.length !== 1 });
   const description = page.category ? contractCategoryDescription(page.category, index) : "";
-  return [title, description, `${code("Sitrep.Contract")} · ${code("KspGonogo.Sitrep.Contract")} ${versionOf()}`, body];
+  return [title, texts.length > 0 ? deprecatedBox(texts.join("\n\n")) : "", description, `${code("Sitrep.Contract")} · ${code("KspGonogo.Sitrep.Contract")} ${versionOf()}`, body];
 }
 
 /**
@@ -731,8 +746,29 @@ function assertStillAmbiguous(projects, index) {
   }
   for (const [name, reason] of Object.entries(AMBIGUOUS_SYMBOLS)) {
     if (!reason) throw new Error(`scripts/ambiguous-symbols.mjs lists ${name} with no reason`);
-    if (!index.url(name)) throw new Error(`scripts/ambiguous-symbols.mjs lists ${name}, which has no reference entry. Delete the entry.`);
+    if (!index.has(name)) throw new Error(`scripts/ambiguous-symbols.mjs lists ${name}, which has no reference entry. Delete the entry.`);
     if (!shared.has(name)) throw new Error(`scripts/ambiguous-symbols.mjs lists ${name}, which no member, parameter or type parameter shares any more. Delete the entry.`);
+  }
+}
+
+/**
+ * Marks every deprecated symbol and member with a reference entry, in both
+ * indexes, before any page is written, so no page links to one by accident.
+ */
+function registerDeprecations(projects, index, contractIndex) {
+  for (const project of Object.values(projects)) {
+    for (const symbol of project.children ?? []) {
+      if (!index.has(symbol.name)) continue;
+      if (deprecationOf(symbol, index) !== null) index.deprecate(symbol.name);
+      for (const member of symbol.children ?? []) {
+        if (deprecationOf(member, index) !== null) index.deprecate(`${symbol.name}.${member.name}`);
+      }
+    }
+  }
+  for (const name of contractDeprecations(contractIndex).keys()) {
+    contractIndex.deprecate(name);
+    // A contract type with no TypeScript mirror is linked through the sdk's index too.
+    if (index.url(name)?.startsWith("/reference/mod")) index.deprecate(name);
   }
 }
 
@@ -754,7 +790,7 @@ async function exportCoverageFaults(projects, index) {
     if (specifier in NOT_FOR_AUTHORS) continue;
     surface[specifier] = ownExports(projects[specifier] ?? (await loadPackage(name, entry)));
   }
-  const { unlisted, stale } = exportFaults(unpagedExports(surface, (name) => index.url(name) !== undefined), UNPAGED_EXPORTS, versionOf());
+  const { unlisted, stale } = exportFaults(unpagedExports(surface, (name) => index.has(name)), UNPAGED_EXPORTS, versionOf());
   const gone = Object.keys(NOT_FOR_AUTHORS).filter((specifier) => !entries.some((e) => e.specifier === specifier));
   console.log(`${Object.values(surface).flat().length} exports read over ${Object.keys(surface).length} entry points.`);
   return [
@@ -824,6 +860,8 @@ export async function generate({ install = true } = {}) {
       for (const t of slotTypes(recordOf(records, page), projects[SDK], projects[KIT])) index.add(t, `${url}#${t}`);
     }
   }
+  registerDeprecations(projects, index, contractIndex);
+  writeFileSync(DEPRECATED_LIST, `${JSON.stringify({ typescript: index.deprecated, csharp: contractIndex.deprecated }, null, 2)}\n`);
   writeFileSync(SYMBOL_INDEX, `${JSON.stringify(index, null, 2)}\n`);
   writeFileSync(CSHARP_SYMBOL_INDEX, `${JSON.stringify(contractIndex, null, 2)}\n`);
   assertStillAmbiguous(Object.values(projects), index);
@@ -908,6 +946,11 @@ export async function generate({ install = true } = {}) {
   recordWritten(written);
   // Every fault is collected before any is thrown, so one never hides another.
   const faults = [...(await exportCoverageFaults(projects, index)), ...widgetCoverageFaults(records, widgetPages)];
+  const uses = linkDebtFaults(index.liveUses, LIVE_USES_OF_DEPRECATED);
+  if (uses.unresolved.length > 0) {
+    faults.push(`a live declaration uses a deprecated type: ${uses.unresolved.join(", ")}. Change the declaration in gonogo.`);
+  }
+  if (uses.stale.length > 0) faults.push(`scripts/deprecated-use-debt.mjs lists ${uses.stale.join(", ")}, which no longer happens. Delete the entry.`);
   const { unresolved, stale } = linkDebtFaults(index.missed, UNRESOLVED_LINK_DEBT);
   if (unresolved.length > 0) {
     faults.push(`a doc comment links to ${unresolved.join(", ")}, which has no reference entry. Give it a @category, or name it without {@link}.`);

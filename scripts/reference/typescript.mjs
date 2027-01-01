@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Application, ReflectionKind } from "typedoc";
 import { AMBIGUOUS_SYMBOLS } from "../ambiguous-symbols.mjs";
+import { deprecatedBox, deprecatedCell, headingMd } from "./deprecation.mjs";
 import { DOCS, INSTALL, SITE_BASE } from "./paths.mjs";
 
 /**
@@ -63,6 +64,52 @@ export function exported(projects, name, why) {
 export class SymbolIndex {
   #byName = new Map();
   #missed = new Set();
+  #deprecated = new Set();
+  #inDeprecated = 0;
+  #liveUses = new Set();
+
+  /** The symbol whose section is being written. */
+  subject = "";
+
+  /** Marks a symbol, or a member as `Owner.member`, as deprecated. */
+  deprecate(name) {
+    this.#deprecated.add(name);
+  }
+
+  isDeprecated(name) {
+    return this.#deprecated.has(name);
+  }
+
+  /** Every deprecated name, for the passes that run after generation. */
+  get deprecated() {
+    return [...this.#deprecated].sort();
+  }
+
+  /** Writes something that is itself deprecated, which may link to other deprecated entries. */
+  within(deprecated, write) {
+    if (!deprecated) return write();
+    this.#inDeprecated++;
+    try {
+      return write();
+    } finally {
+      this.#inDeprecated--;
+    }
+  }
+
+  /** A declaration's type names `name`; kept when the declaration is live and the type is not. */
+  use(name) {
+    if (this.#deprecated.has(name) && this.#inDeprecated === 0) this.#liveUses.add(`${this.subject} uses ${name}`);
+  }
+
+  /** Every live declaration found using a deprecated type. */
+  get liveUses() {
+    return [...this.#liveUses].sort();
+  }
+
+  /** Whether `name` has a reference entry, deprecated or not. */
+  has(name) {
+    return this.#byName.has(name);
+  }
 
   /** Records a `{@link}` to a name with no entry. */
   miss(name) {
@@ -78,7 +125,9 @@ export class SymbolIndex {
     if (!this.#byName.has(name)) this.#byName.set(name, url);
   }
 
+  /** Where to link `name`: nowhere for a deprecated one, unless what links to it is deprecated too. */
   url(name) {
+    if (this.#deprecated.has(name) && this.#inDeprecated === 0) return undefined;
     return this.#byName.get(name);
   }
 
@@ -203,6 +252,7 @@ function linkedCode(text, index, exclude = new Set()) {
   let out = "";
   let at = 0;
   for (const { name, start, end } of typeNamesIn(text, exclude)) {
+    index.use(name);
     const url = index.url(name);
     if (!url) continue;
     out += `${escape(text.slice(at, start))}<a href="${SITE_BASE}${url}">${escape(name)}</a>`;
@@ -215,8 +265,10 @@ function linkedCode(text, index, exclude = new Set()) {
  * A fenced declaration, then the published types it names as links: a code
  * block cannot hold a link, so a signature's types are listed beneath it.
  */
-function fencedMd(text, index, reflection) {
+function fencedMd(text, index, reflection, liveText = text) {
   const exclude = excludedFor(reflection, text);
+  // `liveText` leaves out deprecated members, whose types are not a live use of anything.
+  for (const { name } of typeNamesIn(liveText, exclude)) index.use(name);
   const names = [...new Set(typeNamesIn(text, exclude).map((n) => n.name))].filter((n) => index.url(n));
   const block = `\`\`\`ts\n${text}\n\`\`\``;
   if (names.length === 0) return block;
@@ -240,12 +292,13 @@ export function typeMd(type, index, scope = new Set()) {
       if (type.refersToTypeParameter || scope.has(type.name)) return memberName(type.name);
       // A named union of literals is shown as its values, which is what an author has to write.
       const alias = type.reflection?.kind === ReflectionKind.TypeAlias ? type.reflection.type : undefined;
-      if (!index.url(type.name) && alias?.type === "union" && alias.types.every((m) => m.type === "literal")) {
+      if (!index.has(type.name) && alias?.type === "union" && alias.types.every((m) => m.type === "literal")) {
         return t(alias);
       }
       const args = type.typeArguments?.length
         ? `\\<${type.typeArguments.map(t).join(", ")}\\>`
         : "";
+      index.use(type.name);
       return `${linked(type.name, index)}${args}`;
     }
     case "union":
@@ -334,8 +387,8 @@ function ownerOf(reflection) {
  */
 function memberUrl(member, index) {
   const owner = index.url(ownerOf(member).name);
-  if (!owner) return undefined;
   const anchor = memberAnchor(member);
+  if (!owner || (index.isDeprecated(anchor) && !index.url(anchor.split(".")[0]))) return undefined;
   return anchor.split(".").length === 2 ? `${owner.split("#")[0]}#${anchor}` : owner;
 }
 
@@ -355,12 +408,14 @@ export function partsMd(parts, index) {
        * with its owner (`SettingKind.Text`) always means the member.
        */
       const qualified = part.text.trim().includes(".");
-      if (member && (qualified || Object.hasOwn(AMBIGUOUS_SYMBOLS, target.name) || !index.url(target.name))) {
+      if (member && (qualified || Object.hasOwn(AMBIGUOUS_SYMBOLS, target.name) || !index.has(target.name))) {
+        // A deprecated member is named and not linked.
+        if (index.isDeprecated(memberAnchor(target))) return code(shown);
         const url = memberUrl(target, index);
         if (url) return `[${code(shown)}](${url})`;
       }
-      const symbol = target && !(member && index.url(target.name)) ? ownerOf(target).name : name.split(".")[0];
-      if (!index.url(symbol)) index.miss(symbol);
+      const symbol = target && !(member && index.has(target.name)) ? ownerOf(target).name : name.split(".")[0];
+      if (!index.has(symbol)) index.miss(symbol);
       return linked(symbol, index, shown);
     })
     .join("");
@@ -396,7 +451,6 @@ const commentOf = (reflection) =>
  * checks, such as `@intent`) says nothing to an author and is not printed.
  */
 const LABELLED_TAGS = new Map([
-  ["@deprecated", "Deprecated"],
   ["@see", "See also"],
   ["@throws", "Throws"],
 ]);
@@ -496,6 +550,23 @@ function returnsMd(comment, index) {
   return tag ? `**Returns:** ${partsMd(tag.content, index).trim()}` : "";
 }
 
+/**
+ * What a symbol or member's `@deprecated` says, as Markdown, or null when it
+ * is live. A function is deprecated when every form of it with a comment is.
+ */
+export function deprecationOf(reflection, index) {
+  // A member inherited from another package, such as a React attribute, is not an entry of ours.
+  if (/node_modules\/(?!@ksp-gonogo\/)/.test(reflection.sources?.[0]?.fileName ?? "")) return null;
+  const tagOf = (comment) => comment?.blockTags.find((t) => t.tag === "@deprecated");
+  const signatures = callSignatures(reflection);
+  const forms = signatures.map((s) => s.comment).filter(Boolean);
+  const comments = [reflection.comment, reflection.getSignature?.comment, ...(reflection.signatures ?? []).map((s) => s.comment)];
+  const tag =
+    forms.length > 0 && !forms.every(tagOf) ? undefined : [...comments, ...forms].map(tagOf).find(Boolean);
+  if (!tag) return null;
+  return index.within(true, () => partsMd(tag.content, index).trim());
+}
+
 /** A symbol's `@remarks` alone, for a page that places them apart from the rest of its doc. */
 export function remarksMd(reflection, index) {
   const comments = [commentOf(reflection), ...callSignatures(reflection).map((s) => s.comment)];
@@ -587,9 +658,11 @@ function nestedRows(member, index, path, withDefaults, depth = 3) {
   const through = member.type?.type === "array" || (member.type?.type === "union" && member.type.types.some((t) => t.type === "array")) ? "[]" : "";
   return object.children.filter(hasDocs).flatMap((child) => {
     const name = `${path}${through}.${child.name}${child.flags.isOptional ? "?" : ""}`;
-    const cells = [memberName(name), cellSafe(typeMd(child.type, index, scopeTypeParams(member)))];
+    const gone = deprecationOf(child, index);
+    const cells = [memberName(name), cellSafe(index.within(gone !== null, () => typeMd(child.type, index, scopeTypeParams(member))))];
     if (withDefaults) cells.push("");
-    cells.push(cellMd(child.comment?.summary, index));
+    const said = cellMd(child.comment?.summary, index);
+    cells.push(gone === null ? said : deprecatedCell(gone, said));
     return [`| ${cells.join(" | ")} |`, ...nestedRows(child, index, `${path}${through}.${child.name}`, withDefaults, depth - 1)];
   });
 }
@@ -608,7 +681,8 @@ export function dropRestatedId(text) {
 function memberTable(own, index) {
   if (own.length === 0) return "";
   const withDefaults = own.some((member) => defaultOf(member));
-  const rows = own.flatMap((member) => {
+  const rows = own.flatMap((member) => index.within(deprecationOf(member, index) !== null, () => {
+    const gone = deprecationOf(member, index);
     const optional = member.flags.isOptional ? "?" : "";
     const type = typeOfMember(member)
       ? cellSafe(typeMd(typeOfMember(member), index, scopeTypeParams(member)))
@@ -618,9 +692,10 @@ function memberTable(own, index) {
     const cells = [memberName(`${member.flags.isStatic ? "static " : ""}${member.name}${optional}`, memberAnchor(member)), type];
     if (withDefaults) cells.push(defaultCell(member));
     const description = cellMd((commentOf(member) ?? member.getSignature?.comment)?.summary, index);
-    cells.push(member.parent?.name === "TopicPayloadMap" ? dropRestatedId(description) : description);
+    const said = member.parent?.name === "TopicPayloadMap" ? dropRestatedId(description) : description;
+    cells.push(gone === null ? said : deprecatedCell(gone, said));
     return [`| ${cells.join(" | ")} |`, ...nestedRows(member, index, member.name, withDefaults)];
-  });
+  }));
   const head = withDefaults
     ? "| Name | Type | Default | Description |\n| --- | --- | --- | --- |"
     : "| Name | Type | Description |\n| --- | --- | --- |";
@@ -648,8 +723,9 @@ function typeParamsText(params) {
 }
 
 /** The whole interface or class as it is declared, members typed, their docs left to the table. */
-function interfaceText(reflection) {
-  const { own, dropped } = ownMembers(reflection);
+function interfaceText(reflection, keep = () => true) {
+  const { own: all, dropped } = ownMembers(reflection);
+  const own = all.filter(keep);
   const heritage = dropped > 0 ? ` extends ${heritageOf(reflection)}` : "";
   const keyword = reflection.kind === ReflectionKind.Class ? "class" : "interface";
   const name = (m) => (/^[A-Za-z_$][\w$]*$/.test(m.name) ? m.name : JSON.stringify(m.name));
@@ -758,8 +834,8 @@ function unreadSentence(arm, index) {
   // A type parameter is whatever the caller supplies; a type with an entry is linked rather than called missing.
   const of = (ref) => {
     if (ref.refersToTypeParameter) return { say: `the type ${code(ref.name)} it is given`, entry: true };
-    const url = index.url(ref.name);
-    return url ? { say: linked(ref.name, index), entry: true } : { say: code(ref.name), entry: false };
+    index.use(ref.name);
+    return index.has(ref.name) ? { say: linked(ref.name, index), entry: true } : { say: code(ref.name), entry: false };
   };
   const named = subject?.type === "reference" ? of(subject) : undefined;
   const missing = (n) => (n.entry ? "" : ` ${n.say} is a type with no entry in this reference.`);
@@ -861,11 +937,25 @@ function distinctComments(signatures) {
  * heading off, for the symbol a page is named after, whose sections then sit
  * at `level`.
  */
-export function symbolMd(reflection, project, index, { level = 3, title = true, omitRemarks = false } = {}) {
+export function symbolMd(reflection, project, index, options = {}) {
+  const twin = reflection.kind === ReflectionKind.Variable ? typeTwinOf(reflection) : undefined;
+  const gone = deprecationOf(reflection, index) ?? (twin ? deprecationOf(twin, index) : null);
+  const previous = index.subject;
+  index.subject = reflection.name;
+  try {
+    return index.within(gone !== null, () => sectionMd(reflection, project, index, gone, options));
+  } finally {
+    index.subject = previous;
+  }
+}
+
+/** `box: false` leaves the deprecation box to a page that places it under its title. */
+function sectionMd(reflection, project, index, gone, { level = 3, title = true, omitRemarks = false, box = true }) {
   const out = [];
   const inner = title ? level + 1 : level;
   const h = (n) => "#".repeat(n);
-  if (title) out.push(`${h(level)} ${reflection.name} {#${reflection.name}}`);
+  if (title) out.push(headingMd(level, reflection.name, reflection.name, gone !== null));
+  if (gone !== null && box) out.push(deprecatedBox(gone));
 
   if (callSignatures(reflection).length > 0) {
     const props = propsListOf(reflection, project);
@@ -883,21 +973,28 @@ export function symbolMd(reflection, project, index, { level = 3, title = true, 
       return `**Form ${i + 1}**, \`${reflection.name}(${params})\`:`;
     };
     comments.forEach((c, i) => {
-      out.push(overloadLabel(c, i), summaryMd(c, index, inner, { omitRemarks }), returnsMd(c, index));
+      // One deprecated form of a live function is boxed under its own label.
+      const form = gone === null ? c.blockTags.find((t) => t.tag === "@deprecated") : undefined;
+      const formBox = form ? deprecatedBox(partsMd(form.content, index).trim()) : "";
+      out.push(overloadLabel(c, i), formBox, summaryMd(c, index, inner, { omitRemarks }), returnsMd(c, index));
     });
     out.push(crossLinksMd(comments, reflection.name));
     out.push(typeParamsMd(signatures[0]?.typeParameters, index));
     if (props.length > 0) {
       for (const one of props) {
         const table = one.kind === ReflectionKind.TypeAlias ? aliasPropsMd(one, index) : propertiesMd(one, index);
-        out.push(`${h(inner)} ${props.length > 1 ? `Props: ${one.name}` : "Props"} {#${one.name}}`, table);
+        const oneGone = gone === null ? deprecationOf(one, index) : null;
+        out.push(headingMd(inner, props.length > 1 ? `Props: ${one.name}` : "Props", one.name, oneGone !== null));
+        if (oneGone !== null) out.push(deprecatedBox(oneGone));
+        out.push(table);
       }
     } else {
       out.push(parametersMd(signatures[0], index, inner));
     }
     out.push(...comments.map((c, i) => examplesMd(c, index, inner, i === 0 ? reflection.name : `${reflection.name}-${i + 1}`)));
   } else if (reflection.kind === ReflectionKind.Interface || reflection.kind === ReflectionKind.Class) {
-    out.push(fencedMd(interfaceText(reflection), index, reflection));
+    const live = interfaceText(reflection, (member) => deprecationOf(member, index) === null);
+    out.push(fencedMd(interfaceText(reflection), index, reflection, live));
     out.push(summaryMd(reflection.comment, index, inner, { omitRemarks }));
     out.push(crossLinksMd([reflection.comment], reflection.name));
     out.push(typeParamsMd(reflection.typeParameters, index));
@@ -909,7 +1006,11 @@ export function symbolMd(reflection, project, index, { level = 3, title = true, 
     out.push(`\`\`\`ts\nenum ${reflection.name} {\n${members.map((m) => `  ${m.name} = ${value(m)},`).join("\n")}\n}\n\`\`\``);
     out.push(summaryMd(reflection.comment, index, inner, { omitRemarks }));
     out.push(crossLinksMd([reflection.comment], reflection.name));
-    const rows = members.map((m) => `| ${memberName(m.name, memberAnchor(m))} | ${code(value(m))} | ${cellMd(m.comment?.summary, index)} |`);
+    const rows = members.map((m) => {
+      const memberGone = deprecationOf(m, index);
+      const said = cellMd(m.comment?.summary, index);
+      return `| ${memberName(m.name, memberAnchor(m))} | ${code(value(m))} | ${memberGone === null ? said : deprecatedCell(memberGone, said)} |`;
+    });
     if (rows.length > 0) out.push(`| Member | Value | Description |\n| --- | --- | --- |\n${rows.join("\n")}`);
     out.push(examplesMd(reflection.comment, index, inner, reflection.name));
   } else if (reflection.kind === ReflectionKind.TypeAlias) {

@@ -6,8 +6,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { deprecatedBox, headingMd, ROW_MARK } from "./deprecation.mjs";
 import { INSTALL, PUBLISHED } from "./paths.mjs";
-import { cellSafe, code, dropRestatedId, partsMd, typeMd } from "./typescript.mjs";
+import { cellSafe, code, deprecationOf, dropRestatedId, partsMd, typeMd } from "./typescript.mjs";
 
 /**
  * The sections of the reference, in the order the sidebar shows them. Each is
@@ -166,15 +167,27 @@ function byPrefix(ids) {
 function mapTypes(project, name, index) {
   const map = project.getChildByName(name);
   if (!map) throw new Error(`${project.name} does not export ${name}`);
-  return new Map((map.children ?? []).map((m) => [m.name, cellSafe(typeMd(m.type, index))]));
+  index.subject = name;
+  return new Map(
+    (map.children ?? []).map((m) => [m.name, index.within(deprecationOf(m, index) !== null, () => cellSafe(typeMd(m.type, index)))]),
+  );
+}
+
+/** Each id a map interface marks deprecated, with what its `@deprecated` says. */
+function mapDeprecations(project, name, index) {
+  const members = project.getChildByName(name)?.children ?? [];
+  return new Map(members.map((m) => [m.name, deprecationOf(m, index)]).filter(([, text]) => text !== null));
 }
 
 /** One table per prefix, each id with a column per map. */
-function idTablesMd(ids, columns, level) {
+function idTablesMd(ids, columns, level, marked = new Map()) {
   const out = [];
   for (const [prefix, group] of byPrefix(ids)) {
     out.push(`${"#".repeat(level)} ${code(prefix)} {#${prefix}}`);
-    const rows = group.map((id) => `| ${code(id)} | ${columns.map(([, types]) => types.get(id) ?? "").join(" | ")} |`);
+    const rows = group.map((id) => {
+      const mark = marked.has(id) ? ` ${ROW_MARK}` : "";
+      return `| ${code(id)}${mark} | ${columns.map(([, types]) => types.get(id) ?? "").join(" | ")} |`;
+    });
     const head = ["Id", ...columns.map(([heading]) => heading)];
     out.push(`| ${head.join(" | ")} |\n| ${head.map(() => "---").join(" | ")} |\n${rows.join("\n")}`);
   }
@@ -216,14 +229,19 @@ export function whatItCarries(text, isList) {
 
 /** Every Topic the sdk declares, grouped by prefix, with the type of its payload and what it carries. */
 export function topicListMd(sdk, index, level = 2) {
-  return idTablesMd(
-    tupleOf(sdk, "TOPIC_IDS"),
-    [
-      ["Payload", mapTypes(sdk, "TopicPayloadMap", index)],
-      ["What it carries", mapDescriptions(sdk, "TopicPayloadMap", index)],
-    ],
-    level,
-  );
+  const columns = [
+    ["Payload", mapTypes(sdk, "TopicPayloadMap", index)],
+    ["What it carries", mapDescriptions(sdk, "TopicPayloadMap", index)],
+  ];
+  const gone = mapDeprecations(sdk, "TopicPayloadMap", index);
+  const ids = tupleOf(sdk, "TOPIC_IDS");
+  const live = idTablesMd(ids.filter((id) => !gone.has(id)), columns, level);
+  if (gone.size === 0) return live;
+  const texts = [...new Set(gone.values())];
+  const said = texts.length === 1 ? texts[0] : [...gone].map(([id, text]) => `${code(id)}: ${text}`).join("\n\n");
+  const rows = [...gone.keys()].sort().map((id) => `| ${code(id)} | ${columns.map(([, cells]) => cells.get(id) ?? "").join(" | ")} |`);
+  const table = `| Id | Payload | What it carries |\n| --- | --- | --- |\n${rows.join("\n")}`;
+  return [live, headingMd(level, "Deprecated", "deprecated", false), deprecatedBox(said), table].join("\n\n");
 }
 
 /** Every command the sdk declares, grouped by prefix, with what it takes and what it replies with. */
@@ -235,6 +253,7 @@ export function commandListMd(sdk, index, level = 2) {
       ["Reply", mapTypes(sdk, "CommandReplyMap", index)],
     ],
     level,
+    new Map([...mapDeprecations(sdk, "CommandArgsMap", index), ...mapDeprecations(sdk, "CommandReplyMap", index)]),
   );
 }
 

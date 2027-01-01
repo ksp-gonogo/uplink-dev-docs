@@ -1,6 +1,7 @@
 import { defineConfig } from "vitepress";
 import { islandVite } from "./islands.mts";
 import { conceptLinks } from "./conceptLinks.mts";
+import { deprecatedMark } from "./deprecatedMark.mts";
 import { symbolLinks } from "./symbolLinks.mts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -54,6 +55,7 @@ export default defineConfig({
       channelTag(md, tagSuffix(published.npmTag));
       symbolLinks(md);
       conceptLinks(md);
+      deprecatedMark(md);
     },
   },
   cleanUrls: true,

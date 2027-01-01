@@ -65,6 +65,7 @@ stale independently, so a red compile must not take the others offline with it.
 | `test:reference` | before the build | The tests of how a Topic's description is written |
 | `test:channels` | before the build | The tests of the scripts that choose the release and release-candidate channels and pin the example |
 | `check:rendered` | after it | No page is empty, and every link and anchor in a page's article lands |
+| `check:deprecations` | after it | Every deprecated entry has its "Deprecated" box or row mark, and nothing that is not deprecated links to one or carries either. A deprecated Topic sits in the Topic list's own "Deprecated" table |
 | `check:links` | after it | Every documented symbol named on the built site links to its entry |
 | `check:demos` | after it | Every live example draws something in a real browser, with no error |
 | `check:uplink-viewer` | after it | The example Uplink can be added to the built `/uplinks` page and draws its widget, and a changed bundle is refused |

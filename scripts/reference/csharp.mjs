@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { deprecatedBox, deprecatedCell, headingMd } from "./deprecation.mjs";
 import { CONTRACT_DLL } from "./install.mjs";
 import { INSTALL, ROOT } from "./paths.mjs";
 
@@ -111,12 +112,49 @@ const CSHARP_BLOCK = /```csharp\n([\s\S]*?)\n```/g;
 export const isDeclaration = (block) =>
   /^(?:\[[^\n]*\]\s*)*(?:(?:public|internal|protected|private|static|sealed|abstract|readonly|partial|unsafe)\s+)*(?:class|struct|interface|enum|delegate|record)\b/.test(block.trim());
 
+let deprecatedDocs;
+
+/** Each XML doc member with a `<deprecated>` element, as its id and the element's contents. */
+function deprecatedMembers() {
+  deprecatedDocs ??= [...readFileSync(CONTRACT_DLL.replace(/\.dll$/, ".xml"), "utf8").matchAll(/<member name="([^"]+)">([\s\S]*?)<\/member>/g)].flatMap(
+    ([, id, doc]) => {
+      const text = /<deprecated>([\s\S]*?)<\/deprecated>/.exec(doc)?.[1];
+      return text === undefined ? [] : [[id, text]];
+    },
+  );
+  return deprecatedDocs;
+}
+
+/**
+ * Every type and member the XML doc file marks `<deprecated>`, as `Type` or
+ * `Type.Member`, with what it says.
+ */
+export function contractDeprecations(index) {
+  const found = new Map();
+  for (const [id, text] of deprecatedMembers()) {
+    const parts = id.slice(2).replace(/\(.*$/, "").slice(NAMESPACE.length + 1).split(".");
+    const owner = parts[0].replace(/`(\d+)$/, "-$1");
+    const member = parts[1] === "#ctor" ? owner : parts[1]?.replace(/`+\d+$/, "");
+    const name = member ? `${owner}.${member}` : owner;
+    const write = () => xmlDocMd(text, index);
+    found.set(name, index ? index.within(true, write) : write());
+  }
+  return found;
+}
+
+/** An enumeration's values table, each deprecated value's row marked. */
+const markValues = (md, type, gone) =>
+  md.replace(/^\| (\w+) \| (`[^`]+`) \| (.*) \|$/gm, (row, name, value, description) =>
+    gone.has(`${type}.${name}`) ? `| ${name} | ${value} | ${deprecatedCell(gone.get(`${type}.${name}`), description)} |` : row,
+  );
+
 /**
  * One type's section: its summary and declaration, then each member's. The
  * page's own type has no heading of its own and its members sit at `##`;
  * every other type is a `###` with its members at `####`.
  */
-function typeMd(type, onPage, lead, example, index) {
+function typeMd(type, onPage, lead, example, index, { box = true } = {}) {
+  const gone = contractDeprecations(index);
   const page = read(`${type}.md`);
   const kind = /^# \S+ (\w+)/.exec(page)?.[1] ?? "";
   const [head, table] = body(page).split(/\n## (?:Public )?Members\n/);
@@ -138,7 +176,10 @@ function typeMd(type, onPage, lead, example, index) {
         if (signature) declarations.push(`    ${signature.replace(/^public /, kind === "interface" ? "" : "public ").trim().replace(/\n\s*/g, "\n        ")}${/[;}]$/.test(signature) ? "" : ";"}`);
       }
       const heading = member === type ? `${type} constructor` : member;
-      members.push(`${memberLevel} ${heading} {#${type}.${member}}`, sections.join("\n\n"));
+      const memberGone = gone.get(`${type}.${member}`);
+      members.push(headingMd(memberLevel.length, heading, `${type}.${member}`, memberGone !== undefined));
+      if (memberGone !== undefined) members.push(deprecatedBox(memberGone));
+      members.push(sections.join("\n\n"));
     }
   }
   if (kind === "enumeration") {
@@ -155,8 +196,9 @@ function typeMd(type, onPage, lead, example, index) {
   const out = [];
   // A generic type's file is named by its arity; the page shows it as the author writes it.
   const shown = type.replace(/-1$/, "&lt;T&gt;");
-  if (!lead) out.push(`### ${shown} {#${type}}`);
-  const own = relink(tidyTables(whole.replace(/\n## Values\n/, "\n")), onPage, index);
+  if (!lead) out.push(headingMd(3, shown, type, gone.has(type)));
+  if (box && gone.has(type)) out.push(deprecatedBox(gone.get(type)));
+  const own = markValues(relink(tidyTables(whole.replace(/\n## Values\n/, "\n")), onPage, index), type, gone);
   out.push(lead ? own : own.replace(/^## /gm, "#### "));
   if (lead && members.length > 0) out.push("## Members {#members}");
   out.push(...members);
@@ -169,16 +211,19 @@ function typeMd(type, onPage, lead, example, index) {
  * grouped under "Related types". `examples` maps a type to a `<<<` include
  * shown after it.
  */
-export function contractMd(types, examples, index) {
+export function contractMd(types, examples, index, { leadBox = true } = {}) {
   const onPage = new Set(types);
   for (const type of types) {
     if (!isContractType(type)) throw new Error(`${NAMESPACE} has no public type ${type}`);
   }
   const [lead, ...rest] = types;
+  // A deprecated type's own section links to what it names as any deprecated entry does.
+  const section = (type, isLead, options) =>
+    index.within(index.isDeprecated(type), () => typeMd(type, onPage, isLead, examples[type], index, options));
   return [
-    typeMd(lead, onPage, true, examples[lead], index),
+    section(lead, true, { box: leadBox }),
     rest.length > 0 ? "## Related types {#related-types}" : "",
-    ...rest.map((type) => typeMd(type, onPage, false, examples[type], index)),
+    ...rest.map((type) => section(type, false)),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -235,7 +280,11 @@ export function contractEnumValuesMd(type, index) {
   if (!table) throw new Error(`${type} is not an enumeration with a Values table`);
   const rows = table.trim().split("\n").slice(2).map(cells);
   if (rows.length === 0) throw new Error(`${type} lists no values`);
-  const lines = rows.map(([name, , description]) => `| \`${name}\` | ${relink(description, new Set(), index)} |`);
+  const gone = contractDeprecations(index);
+  const lines = rows.map(([name, , description]) => {
+    const said = relink(description, new Set(), index);
+    return `| \`${name}\` | ${gone.has(`${type}.${name}`) ? deprecatedCell(gone.get(`${type}.${name}`), said) : said} |`;
+  });
   return `| Value | Meaning |\n| --- | --- |\n${lines.join("\n")}`;
 }
 
@@ -244,9 +293,14 @@ export function contractConstantsMd(type, index) {
   const members = /\n## Public Members\n+([\s\S]*?)(?=\n## |\n*$)/.exec(read(`${type}.md`))?.[1];
   if (!members) throw new Error(`${type} has no Public Members table`);
   const url = index?.url(type);
+  const gone = contractDeprecations(index);
   const rows = members.trim().split("\n").slice(2).map(cells).flatMap(([signature, description]) => {
     const name = /^static\s+readonly\s+\[(\w+)\]/.exec(signature)?.[1];
-    return name ? [`| ${url ? `[\`${name}\`](${url}.${name})` : `\`${name}\``} | ${relink(description, new Set(), index)} |`] : [];
+    if (!name) return [];
+    const text = gone.get(`${type}.${name}`);
+    const said = relink(description, new Set(), index);
+    const shown = url && text === undefined ? `[\`${name}\`](${url}.${name})` : `\`${name}\``;
+    return [`| ${shown} | ${text === undefined ? said : deprecatedCell(text, said)} |`];
   });
   if (rows.length === 0) throw new Error(`${type} lists no constants`);
   return `| Code | Meaning |\n| --- | --- |\n${rows.join("\n")}`;

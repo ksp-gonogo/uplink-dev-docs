@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run reference && npm run externals && vitepress dev docs",
-    "build": "npm run reference && npm run externals && npm run check && npm run test:uplinks && npm run check:units && npm run test:reference && npm run test:channels && vitepress build docs && npm run check:rendered && npm run check:links && npm run check:demos && npm run check:uplink-viewer",
+    "build": "npm run reference && npm run externals && npm run check && npm run test:uplinks && npm run check:units && npm run test:reference && npm run test:channels && vitepress build docs && npm run check:rendered && npm run check:deprecations && npm run check:links && npm run check:demos && npm run check:uplink-viewer",
     "preview": "vitepress preview docs",
     "check": "node scripts/check-snippets.mjs",
     "test:uplinks": "node --test docs/.vitepress/theme/uplinks/uplinks.test.ts",
@@ -13,6 +13,7 @@
     "check:units": "node scripts/check-units-table.mjs",
     "check:symbols": "node scripts/check-doc-symbols.mjs",
     "check:rendered": "node scripts/check-rendered.mjs",
+    "check:deprecations": "node scripts/check-deprecations.mjs",
     "check:links": "node scripts/check-symbol-links.mjs",
     "check:demos": "node scripts/check-demos.mjs",
     "check:uplink-viewer": "node scripts/check-uplink-viewer.mjs",

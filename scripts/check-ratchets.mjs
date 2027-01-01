@@ -1,7 +1,7 @@
 /**
  * Holds the docs checks themselves to account: each debt list must refuse
- * growth and report a stale entry, `page-coverage-debt.mjs` must hold no name it
- * did not hold before the push, every `check-*.mjs` script must be reached
+ * growth and report a stale entry, `page-coverage-debt.mjs` and
+ * `deprecated-use-debt.mjs` must hold no name they did not hold before the push, every `check-*.mjs` script must be reached
  * by `npm run build` (or be declared in RUNS_ELSEWHERE and run by a pages.yml
  * step), and CI must run that build on every push.
  *
@@ -18,6 +18,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { againstDebt, grownCoverage, linkDebtFaults } from "./debt-ratchet.mjs";
+import { LIVE_USES_OF_DEPRECATED } from "./deprecated-use-debt.mjs";
 import { MISSING_SYMBOL_DEBT, STALE_PAGE_DEBT } from "./doc-symbols-debt.mjs";
 import * as COVERAGE_DEBT from "./page-coverage-debt.mjs";
 import { UNRESOLVED_LINK_DEBT } from "./symbol-link-debt.mjs";
@@ -33,6 +34,11 @@ export function expandScripts(command, scripts, seen = new Set()) {
     text += `\n${expandScripts(scripts[name], scripts, seen)}`;
   }
   return text;
+}
+
+/** The names a list holds now and did not hold before. */
+export function grownList(before, now) {
+  return now.filter((name) => !before.includes(name));
 }
 
 /** Check scripts nothing in the build reaches. `wired` is the build's text plus the aggregator's source. */
@@ -96,13 +102,13 @@ function debtBase() {
   return git("rev-parse", "FETCH_HEAD").stdout.trim();
 }
 
-/** The page coverage lists as `commit` holds them, or null when it has none. A commit that cannot be read is an error, never a pass. */
-async function coverageDebtAt(commit) {
+/** The debt list module `path` as `commit` holds it, or null when it has none. A commit that cannot be read is an error, never a pass. */
+async function debtAt(commit, path) {
   const missing = () => git("cat-file", "-e", `${commit}^{commit}`).status !== 0;
   // CI clones one commit, so the one before the push is fetched by name.
   if (missing()) git("fetch", "--no-tags", "--depth=1", "origin", commit);
   if (missing()) throw new Error(`cannot read ${commit}, the commit to compare the debt lists with`);
-  const shown = git("show", `${commit}:scripts/page-coverage-debt.mjs`);
+  const shown = git("show", `${commit}:${path}`);
   if (shown.status !== 0) return null;
   return import(`data:text/javascript,${encodeURIComponent(shown.stdout)}`);
 }
@@ -151,6 +157,8 @@ function blind() {
   const grown = { NOT_FOR_AUTHORS: { "p/app": "", "p/more": "" }, UNPAGED_EXPORTS: [{ specifier: "p", names: ["Old", "New"] }], UNPAGED_WIDGETS: [{ widget: "w" }] };
   if (grownCoverage(held, grown).join() !== "p/more (whole entry point),p New,the w widget") lost.push("a page coverage list that grew");
   if (grownCoverage(grown, held).length !== 0) lost.push("(clean) a page coverage list that shrank was reported");
+  if (grownList(["A"], ["A", "B"]).join() !== "B") lost.push("a list of live uses of deprecated types that grew");
+  if (grownList(["A", "B"], ["A"]).length !== 0) lost.push("(clean) a list of live uses that shrank was reported");
   const scripts = { build: "npm run a && npm run b", a: "node scripts/check-x.mjs", b: "node y.mjs" };
   const wired = expandScripts(scripts.build, scripts);
   if (unwiredChecks(["check-x.mjs", "check-lost.mjs"], wired).join() !== "check-lost.mjs") lost.push("a check script outside the build");
@@ -198,11 +206,17 @@ export async function checkRatchets() {
     failures.push("ratchets (workflow)");
   }
   const base = debtBase();
-  const before = base === null ? null : await coverageDebtAt(base);
+  const before = base === null ? null : await debtAt(base, "scripts/page-coverage-debt.mjs");
   const added = before === null ? [] : grownCoverage(before, COVERAGE_DEBT);
   if (added.length > 0) {
     console.log(`scripts/page-coverage-debt.mjs only shrinks, and it gained these since ${base}. Write their page instead:\n  ${added.join("\n  ")}`);
     failures.push("ratchets (page coverage debt grew)");
+  }
+  const usesBefore = base === null ? null : await debtAt(base, "scripts/deprecated-use-debt.mjs");
+  const newUses = usesBefore === null ? [] : grownList(usesBefore.LIVE_USES_OF_DEPRECATED, LIVE_USES_OF_DEPRECATED);
+  if (newUses.length > 0) {
+    console.log(`scripts/deprecated-use-debt.mjs only shrinks, and it gained these since ${base}. Change the declaration in gonogo instead:\n  ${newUses.join("\n  ")}`);
+    failures.push("ratchets (deprecated use debt grew)");
   }
   const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
   const privateNotes = privateNoteFaults(tracked);
@@ -212,8 +226,8 @@ export async function checkRatchets() {
   }
   if (failures.length === 0) {
     const listed =
-      Object.keys(STALE_PAGE_DEBT).length + Object.keys(MISSING_SYMBOL_DEBT).length + UNRESOLVED_LINK_DEBT.length + grownCoverage({}, COVERAGE_DEBT).length;
-    console.log(`Ratchets: ${checks.length} check scripts wired into the build, pages.yml builds on every push, ${listed} debt entries (planted faults found: 14).`);
+      Object.keys(STALE_PAGE_DEBT).length + Object.keys(MISSING_SYMBOL_DEBT).length + UNRESOLVED_LINK_DEBT.length + LIVE_USES_OF_DEPRECATED.length + grownCoverage({}, COVERAGE_DEBT).length;
+    console.log(`Ratchets: ${checks.length} check scripts wired into the build, pages.yml builds on every push, ${listed} debt entries (planted faults found: 15).`);
   }
   return failures;
 }

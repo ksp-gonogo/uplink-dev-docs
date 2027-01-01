@@ -13,6 +13,15 @@ import { AMBIGUOUS_SYMBOLS } from "./ambiguous-symbols.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const SYMBOL_INDEX = resolve(ROOT, ".reference/symbols.json");
+/** Every deprecated name, as `npm run reference` last wrote them, for TypeScript and for C#. */
+export const DEPRECATED_LIST = resolve(ROOT, ".reference/deprecated.json");
+
+const loadDeprecated = () =>
+  existsSync(DEPRECATED_LIST) ? JSON.parse(readFileSync(DEPRECATED_LIST, "utf8")) : { typescript: [], csharp: [] };
+
+/** `index` without the names `gone` lists: nothing links to a deprecated entry by naming it. */
+const live = (index, gone) => Object.fromEntries(Object.entries(index).filter(([name]) => !gone.includes(name)));
+
 /** The contract's C# types alone, which a C# page's code spans name before a TypeScript type of the same name. */
 export const CSHARP_SYMBOL_INDEX = resolve(ROOT, ".reference/symbols-csharp.json");
 
@@ -70,6 +79,8 @@ export function memberTarget(text, index, anchors) {
   if (!Object.hasOwn(index, owner) || Object.hasOwn(AMBIGUOUS_SYMBOLS, owner)) return null;
   const page = pageOf(index[owner]);
   const wanted = `${owner}.${member}`.toLowerCase();
+  const { typescript, csharp } = loadDeprecated();
+  if ((page.startsWith("/reference/mod") ? csharp : typescript).some((name) => name.toLowerCase() === wanted)) return null;
   const anchor = (anchors[page] ?? []).find((a) => a.toLowerCase() === wanted);
   return anchor ? `${page}#${anchor}` : index[owner];
 }
@@ -133,7 +144,10 @@ export function loadSymbolIndex(page) {
   if (cached.mtime !== mtime) {
     const index = JSON.parse(readFileSync(SYMBOL_INDEX, "utf8"));
     const own = existsSync(CSHARP_SYMBOL_INDEX) ? JSON.parse(readFileSync(CSHARP_SYMBOL_INDEX, "utf8")) : {};
-    cached = { mtime, index, csharp: { ...index, ...own } };
+    const gone = loadDeprecated();
+    const typescript = live(index, gone.typescript);
+    // A name deprecated in C# is not linked on a C# page through its TypeScript mirror either.
+    cached = { mtime, index: typescript, csharp: live({ ...typescript, ...own }, gone.csharp) };
   }
   return page !== undefined && isCsharpPage(page) ? cached.csharp : cached.index;
 }
